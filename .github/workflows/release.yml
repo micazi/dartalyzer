@@ -1,0 +1,307 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version override (defaults to VERSION file)'
+        required: false
+        type: string
+      publish_release:
+        description: 'Create/update GitHub Release with binary assets'
+        required: false
+        default: false
+        type: boolean
+      update_homebrew_tap:
+        description: 'Push updated Formula/dartalyzer.rb to micazi/homebrew-tap'
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  DART_SDK: "3.14.0"
+
+jobs:
+  resolve-version:
+    name: Resolve & Verify Version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+      tag: ${{ steps.resolve.outputs.tag }}
+      is_prerelease: ${{ steps.resolve.outputs.is_prerelease }}
+      should_publish_release: ${{ steps.resolve.outputs.should_publish_release }}
+      should_update_homebrew: ${{ steps.resolve.outputs.should_update_homebrew }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Dart SDK
+        uses: dart-lang/setup-dart@v1
+        with:
+          sdk: ${{ env.DART_SDK }}
+
+      - name: Resolve and verify release version
+        id: resolve
+        shell: bash
+        run: |
+          set -euo pipefail
+          V_FILE=$(tr -d '\r\n' < VERSION)
+          V_PUBSPEC=$(sed -n 's/^version:[[:space:]]*//p' pubspec.yaml | head -n 1 | tr -d "'\"" | tr -d '\r\n')
+          V_CLI=$(sed -n "s/.*packageVersion[[:space:]]*=[[:space:]]*'\([^']*\)'.*/\1/p" lib/src/cli/dartalyzer_cli.dart | head -n 1 | tr -d '\r\n')
+          if [ -z "$V_FILE" ] || [ "$V_FILE" != "$V_PUBSPEC" ] || [ "$V_FILE" != "$V_CLI" ]; then
+            echo "ERROR: Version mismatch: VERSION='$V_FILE' pubspec.yaml='$V_PUBSPEC' DartalyzerCli='$V_CLI'" >&2
+            exit 1
+          fi
+          SYNCED_VERSION="$V_FILE"
+
+          if [ "${{ github.event_name }}" = "push" ]; then
+            TAG="${GITHUB_REF_NAME}"
+            VERSION="${TAG#v}"
+            if [ "$VERSION" != "$SYNCED_VERSION" ]; then
+              echo "ERROR: Tag '$TAG' does not match synced VERSION '$SYNCED_VERSION'." >&2
+              exit 1
+            fi
+            SHOULD_PUBLISH="true"
+            SHOULD_TAP="true"
+          else
+            RAW_INPUT="${{ inputs.version }}"
+            if [ -n "$RAW_INPUT" ]; then
+              VERSION="${RAW_INPUT#v}"
+            else
+              VERSION="$SYNCED_VERSION"
+            fi
+            TAG="v${VERSION}"
+            SHOULD_PUBLISH="${{ inputs.publish_release }}"
+            SHOULD_TAP="${{ inputs.update_homebrew_tap }}"
+          fi
+
+          if [[ "$VERSION" == *-* ]]; then
+            IS_PRE="true"
+          else
+            IS_PRE="false"
+          fi
+
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "is_prerelease=$IS_PRE" >> "$GITHUB_OUTPUT"
+          echo "should_publish_release=$SHOULD_PUBLISH" >> "$GITHUB_OUTPUT"
+          echo "should_update_homebrew=$SHOULD_TAP" >> "$GITHUB_OUTPUT"
+
+  build-and-smoke:
+    name: Build & Smoke Test (${{ matrix.label }})
+    needs: resolve-version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: macOS arm64
+            runner: macos-15
+            arch: arm64
+          - label: macOS x64
+            runner: macos-15-intel
+            arch: x64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Dart SDK
+        uses: dart-lang/setup-dart@v1
+        with:
+          sdk: ${{ env.DART_SDK }}
+          architecture: ${{ matrix.arch }}
+
+      - name: Install dependencies
+        run: dart pub get
+
+      - name: Build and package macOS native CLI bundle
+        run: >-
+          dart run tool/build_cli.dart
+          --package
+          --output build/cli
+          --version "${{ needs.resolve-version.outputs.version }}"
+          --target-arch "${{ matrix.arch }}"
+
+      - name: Smoke test native CLI & MCP binary
+        run: >-
+          dart run tool/smoke_test_binary.dart
+          --archive "build/cli/dartalyzer-${{ needs.resolve-version.outputs.version }}-macos-${{ matrix.arch }}.tar.gz"
+
+      - name: Upload macOS release archive & checksum
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-macos-${{ matrix.arch }}
+          path: |
+            build/cli/dartalyzer-*.tar.gz
+            build/cli/dartalyzer-*.tar.gz.sha256
+          if-no-files-found: error
+
+  package-and-release:
+    name: Package Checksums, Formula & GitHub Release
+    needs: [resolve-version, build-and-smoke]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Dart SDK
+        uses: dart-lang/setup-dart@v1
+        with:
+          sdk: ${{ env.DART_SDK }}
+
+      - name: Download macOS release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-macos-*
+          path: dist
+          merge-multiple: true
+
+      - name: Assemble and verify SHA256SUMS.txt
+        shell: bash
+        run: |
+          set -euo pipefail
+          (
+            cd dist
+            cat *.sha256 | LC_ALL=C sort -k2 > SHA256SUMS.txt
+            sha256sum -c SHA256SUMS.txt
+          )
+
+      - name: Generate and syntax-check Homebrew formula
+        shell: bash
+        run: |
+          set -euo pipefail
+          VER="${{ needs.resolve-version.outputs.version }}"
+          ARM_SHA=$(awk -v f="dartalyzer-${VER}-macos-arm64.tar.gz" '$2 == f || $2 == "*"f {print tolower($1)}' dist/SHA256SUMS.txt | head -n 1)
+          X64_SHA=$(awk -v f="dartalyzer-${VER}-macos-x64.tar.gz" '$2 == f || $2 == "*"f {print tolower($1)}' dist/SHA256SUMS.txt | head -n 1)
+          if [ -z "$ARM_SHA" ] || [ -z "$X64_SHA" ]; then
+            echo "ERROR: Missing macos-arm64 or macos-x64 digest in dist/SHA256SUMS.txt" >&2
+            exit 1
+          fi
+          cat > dist/dartalyzer.rb <<RUBY
+          # typed: strict
+          # frozen_string_literal: true
+
+          # Homebrew formula for Dartalyzer CLI & MCP server.
+          class Dartalyzer < Formula
+            desc "Local-first, reactive code-intelligence and MCP engine for Dart and Flutter"
+            homepage "https://micazi.dev"
+            version "${VER}"
+            license "MIT"
+
+            depends_on :macos
+
+            on_macos do
+              on_arm do
+                url "https://github.com/micazi/dartalyzer/releases/download/v${VER}/dartalyzer-${VER}-macos-arm64.tar.gz"
+                sha256 "${ARM_SHA}"
+              end
+
+              on_intel do
+                url "https://github.com/micazi/dartalyzer/releases/download/v${VER}/dartalyzer-${VER}-macos-x64.tar.gz"
+                sha256 "${X64_SHA}"
+              end
+            end
+
+            def install
+              bundle_root = if (buildpath/"bundle").directory?
+                buildpath/"bundle"
+              else
+                buildpath
+              end
+              libexec.install Dir["#{bundle_root}/*"]
+              bin.install_symlink libexec/"bin/dartalyzer"
+            end
+
+            test do
+              assert_match "dartalyzer", shell_output("#{bin}/dartalyzer --version")
+              output = shell_output("#{bin}/dartalyzer init -p #{testpath} --json")
+              assert_match '"initialized":true', output
+            end
+          end
+          RUBY
+          ruby -c dist/dartalyzer.rb
+
+      - name: Upload release manifests artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-manifests
+          path: |
+            dist/SHA256SUMS.txt
+            dist/dartalyzer.rb
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: needs.resolve-version.outputs.should_publish_release == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${{ needs.resolve-version.outputs.tag }}"
+          FLAGS=(--verify-tag --generate-notes)
+          if [ "${{ needs.resolve-version.outputs.is_prerelease }}" = "true" ]; then
+            FLAGS+=(--prerelease)
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/*.tar.gz dist/SHA256SUMS.txt --clobber
+          else
+            gh release create "$TAG" dist/*.tar.gz dist/SHA256SUMS.txt --title "Dartalyzer $TAG" "${FLAGS[@]}"
+          fi
+
+  update-homebrew-tap:
+    name: Update micazi/homebrew-tap Formula
+    needs: [resolve-version, package-and-release]
+    runs-on: ubuntu-latest
+    if: >-
+      needs.resolve-version.outputs.should_update_homebrew == 'true' &&
+      needs.resolve-version.outputs.is_prerelease != 'true'
+    steps:
+      - name: Verify HOMEBREW_TAP_TOKEN secret
+        env:
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        shell: bash
+        run: |
+          if [ -z "$TAP_TOKEN" ]; then
+            echo "ERROR: HOMEBREW_TAP_TOKEN secret is not configured." >&2
+            exit 1
+          fi
+
+      - name: Download release manifests
+        uses: actions/download-artifact@v4
+        with:
+          name: release-manifests
+          path: dist
+
+      - name: Checkout micazi/homebrew-tap
+        uses: actions/checkout@v4
+        with:
+          repository: micazi/homebrew-tap
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          path: homebrew-tap
+
+      - name: Update Formula/dartalyzer.rb and push
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p homebrew-tap/Formula
+          cp dist/dartalyzer.rb homebrew-tap/Formula/dartalyzer.rb
+          cd homebrew-tap
+          if git diff --quiet -- Formula/dartalyzer.rb && [ -n "$(git ls-files Formula/dartalyzer.rb)" ]; then
+            echo "Formula/dartalyzer.rb is already up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/dartalyzer.rb
+          git commit -m "chore(formula): update dartalyzer to v${{ needs.resolve-version.outputs.version }}"
+          git push origin HEAD

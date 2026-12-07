@@ -1,0 +1,36 @@
+name: dartalyzer
+description: >-
+  Local-first, reactive code-intelligence and context engine built specifically
+  for Dart and Flutter projects.
+version: 1.0.0
+homepage: https://micazi.dev
+repository: https://github.com/micazi/dartalyzer
+issue_tracker: https://github.com/micazi/dartalyzer/issues
+topics:
+  - code-analysis
+  - analyzer
+  - mcp
+  - cli
+  - sqlite
+
+environment:
+  sdk: "^3.13.4"
+
+executables:
+  dartalyzer:
+
+dependencies:
+  yaml: ^3.1.4
+  pub_semver: ^2.2.1
+  package_config: ^3.0.0
+  path: ^1.9.0
+  logging: ^1.3.0
+  analyzer: ^14.6.0
+  sqlite3: ^3.8.0
+  crypto: ^3.0.6
+  watcher: ^1.1.0
+  darted_cli: ^1.0.0
+
+dev_dependencies:
+  test: ^1.25.0
+  lints: ^6.1.0

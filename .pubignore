@@ -1,0 +1,17 @@
+.ai/
+.agents/
+.fvm/
+.fvmrc
+.githooks/
+.github/
+.vscode/
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+skills-lock.json
+benchmark/
+build/
+coverage/
+scripts/
+test/
+tool/

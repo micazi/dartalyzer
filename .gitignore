@@ -1,0 +1,35 @@
+# AI assistant instructions and local agent state
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+.agents/
+.ai/
+skills-lock.json
+
+# OS & Finder metadata
+.DS_Store
+
+# IDEs & editors
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+
+# General Build and Cache files
+**/build/
+**/coverage/
+**/node_modules/
+
+# Dart & Flutter Specific
+.dart_tool/
+.packages
+.fvm/
+pubspec.lock
+
+# Dartalyzer local outputs
+.dartalyzer/
+
+# Misc
+scripts/
+.githooks/

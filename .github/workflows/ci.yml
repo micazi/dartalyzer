@@ -1,0 +1,120 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main, beta, stable]
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DART_SDK: "3.14.0"
+
+jobs:
+  commit-and-pr-naming:
+    name: Conventional Commit & PR Title Lint
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    steps:
+      - name: Check PR Title
+        if: github.event_name == 'pull_request'
+        uses: amannn/action-semantic-pull-request@v5
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          validateSingleCommit: false
+          requireScope: false
+          types: |
+            feat
+            fix
+            docs
+            style
+            refactor
+            perf
+            test
+            build
+            ci
+            chore
+            revert
+            release
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate Commit Messages
+        shell: bash
+        run: |
+          set -euo pipefail
+          PATTERN='^(Merge |Revert |release: (0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$|((feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-zA-Z0-9_./-]+\))?!?: .+))'
+
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            RANGE="${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"
+          elif [ "${{ github.event.before }}" = "0000000000000000000000000000000000000000" ]; then
+            RANGE="HEAD"
+          else
+            RANGE="${{ github.event.before }}..${{ github.event.after }}"
+          fi
+
+          if ! git rev-list "$RANGE" >/dev/null 2>&1; then
+            RANGE="HEAD"
+          fi
+
+          FAILED=0
+          for SHA in $(git rev-list "$RANGE"); do
+            SUBJECT=$(git log -n 1 --pretty=format:%s "$SHA")
+            if ! [[ "$SUBJECT" =~ $PATTERN ]]; then
+              echo "ERROR: Commit $SHA has invalid subject: '$SUBJECT'"
+              echo "Expected Conventional Commit format (e.g. feat(cli): ...) or 'release: <semver>'"
+              FAILED=1
+            else
+              echo "OK: $SHA - $SUBJECT"
+            fi
+          done
+
+          if [ "$FAILED" -ne 0 ]; then
+            exit 1
+          fi
+
+  lint-and-test:
+    name: Format, Analyze & Test (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Dart SDK
+        uses: dart-lang/setup-dart@v1
+        with:
+          sdk: ${{ env.DART_SDK }}
+
+      - name: Install dependencies
+        run: dart pub get
+
+      - name: Verify version sync
+        shell: bash
+        run: |
+          set -euo pipefail
+          V_FILE=$(tr -d '\r\n' < VERSION)
+          V_PUBSPEC=$(sed -n 's/^version:[[:space:]]*//p' pubspec.yaml | head -n 1 | tr -d "'\"" | tr -d '\r\n')
+          V_CLI=$(sed -n "s/.*packageVersion[[:space:]]*=[[:space:]]*'\([^']*\)'.*/\1/p" lib/src/cli/dartalyzer_cli.dart | head -n 1 | tr -d '\r\n')
+          echo "VERSION=$V_FILE pubspec.yaml=$V_PUBSPEC DartalyzerCli=$V_CLI"
+          if [ "$V_FILE" != "$V_PUBSPEC" ] || [ "$V_FILE" != "$V_CLI" ]; then
+            echo "ERROR: Version mismatch across VERSION, pubspec.yaml, and dartalyzer_cli.dart" >&2
+            exit 1
+          fi
+
+      - name: Verify formatting
+        run: dart format --output=none --set-exit-if-changed .
+
+      - name: Static analysis & linting
+        run: dart analyze --fatal-infos
+
+      - name: Run automated tests
+        run: dart test

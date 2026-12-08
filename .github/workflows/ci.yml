@@ -104,9 +104,10 @@ jobs:
           V_FILE=$(tr -d '\r\n' < VERSION)
           V_PUBSPEC=$(sed -n 's/^version:[[:space:]]*//p' pubspec.yaml | head -n 1 | tr -d "'\"" | tr -d '\r\n')
           V_CLI=$(sed -n "s/.*packageVersion[[:space:]]*=[[:space:]]*'\([^']*\)'.*/\1/p" lib/src/cli/dartalyzer_cli.dart | head -n 1 | tr -d '\r\n')
-          echo "VERSION=$V_FILE pubspec.yaml=$V_PUBSPEC DartalyzerCli=$V_CLI"
-          if [ "$V_FILE" != "$V_PUBSPEC" ] || [ "$V_FILE" != "$V_CLI" ]; then
-            echo "ERROR: Version mismatch across VERSION, pubspec.yaml, and dartalyzer_cli.dart" >&2
+          V_MCP=$(sed -n "s/.*this\.version[[:space:]]*=[[:space:]]*'\([^']*\)'.*/\1/p" lib/src/mcp/protocol/mcp_models.dart | head -n 1 | tr -d '\r\n')
+          echo "VERSION=$V_FILE pubspec.yaml=$V_PUBSPEC DartalyzerCli=$V_CLI McpServerInfo=$V_MCP"
+          if [ -z "$V_FILE" ] || [ "$V_FILE" != "$V_PUBSPEC" ] || [ "$V_FILE" != "$V_CLI" ] || [ "$V_FILE" != "$V_MCP" ]; then
+            echo "ERROR: Version mismatch across VERSION, pubspec.yaml, dartalyzer_cli.dart, and mcp_models.dart" >&2
             exit 1
           fi
 
@@ -117,4 +118,4 @@ jobs:
         run: dart analyze --fatal-infos
 
       - name: Run automated tests
-        run: dart test
+        run: dart test -j 2

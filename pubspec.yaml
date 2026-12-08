@@ -2,7 +2,7 @@ name: dartalyzer
 description: >-
   Local-first, reactive code-intelligence and context engine built specifically
   for Dart and Flutter projects.
-version: 1.0.0
+version: 1.1.0
 homepage: https://micazi.dev
 repository: https://github.com/micazi/dartalyzer
 issue_tracker: https://github.com/micazi/dartalyzer/issues

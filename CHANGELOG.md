@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.0
+
+<!-- dartalyzer-release-commits:1.1.0 -->
+- feat: add query references command and mcp reference tool
+<!-- /dartalyzer-release-commits -->
+
+
+- **Full Symbol Reference Tracking:** Expanded AST relationship extraction and `SqliteIndex` queries to track property/getter reads and writes, constructor invocations (including `const`, named, redirecting, and tear-offs), annotations, pattern destructuring/assignments, and accurate call-site coordinates.
+- **References Query (CLI & MCP):** Added `dartalyzer query references` and the `dartalyzer_get_references` MCP tool with `--kind` filtering across calls, reads, writes, instantiations, annotations, and type references.
+- **Dart SDK Compatibility:** Lowered the minimum Dart SDK constraint to `^3.12.0` (`analyzer: ^14.0.0`) for compatibility with Flutter's pinned Dart `3.12.2` and `3.13+`.
+
 ## 1.0.0
 
 Initial production release of Dartalyzer under the MIT License.

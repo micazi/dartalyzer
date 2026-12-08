@@ -31,7 +31,7 @@ final class McpServerInfo {
   /// Server semantic version.
   final String version;
 
-  const McpServerInfo({this.name = 'dartalyzer', this.version = '1.0.0'});
+  const McpServerInfo({this.name = 'dartalyzer', this.version = '1.1.0'});
 
   Map<String, dynamic> toJson() => {'name': name, 'version': version};
 }

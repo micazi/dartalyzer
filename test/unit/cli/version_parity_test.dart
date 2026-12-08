@@ -16,7 +16,10 @@ void main() {
         final pubspecVersion = pubspecYaml['version'] as String;
         final mcpVersion = const McpServerInfo().version;
 
-        expect(rootVersion, equals('1.0.0'));
+        expect(
+          rootVersion,
+          matches(RegExp(r'^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$')),
+        );
         expect(pubspecVersion, equals(rootVersion));
         expect(DartalyzerCli.packageVersion, equals(rootVersion));
         expect(mcpVersion, equals(rootVersion));

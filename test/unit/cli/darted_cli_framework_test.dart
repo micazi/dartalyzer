@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:dartalyzer/src/cli/cli_context.dart';
 import 'package:dartalyzer/src/cli/dartalyzer_cli.dart';
 import 'package:dartalyzer/src/cli/exit_codes.dart';
@@ -70,8 +72,9 @@ void main() {
 
   group('DartalyzerCli Framework', () {
     test('returns package version and name', () {
+      final rootVersion = File('VERSION').readAsStringSync().trim();
       expect(DartalyzerCli.packageName, equals('dartalyzer'));
-      expect(DartalyzerCli.packageVersion, equals('1.0.0'));
+      expect(DartalyzerCli.packageVersion, equals(rootVersion));
       expect(
         DartalyzerCli.versionResponse(),
         contains('dartalyzer version ${DartalyzerCli.packageVersion}'),

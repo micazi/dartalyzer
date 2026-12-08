@@ -3,20 +3,20 @@ name: Release
 on:
   push:
     tags:
-      - 'v*'
+      - "v*"
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version override (defaults to VERSION file)'
+        description: "Release version override (defaults to VERSION file)"
         required: false
         type: string
       publish_release:
-        description: 'Create/update GitHub Release with binary assets'
+        description: "Create/update GitHub Release with binary assets"
         required: false
         default: false
         type: boolean
       update_homebrew_tap:
-        description: 'Push updated Formula/dartalyzer.rb to micazi/homebrew-tap'
+        description: "Push updated Formula/dartalyzer.rb to micazi/homebrew-tap"
         required: false
         default: false
         type: boolean
@@ -102,7 +102,7 @@ jobs:
       matrix:
         include:
           - label: macOS arm64
-            runner: macos-15
+            runner: macos-latest
             arch: arm64
           - label: macOS x64
             runner: macos-15-intel

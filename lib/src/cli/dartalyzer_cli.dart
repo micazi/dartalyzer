@@ -17,7 +17,7 @@ abstract final class DartalyzerCli {
   static const String packageName = 'dartalyzer';
 
   /// Current version of the CLI tool.
-  static const String packageVersion = '1.0.0';
+  static const String packageVersion = '1.1.0';
 
   /// Builds the boxed help layout featuring compact ASCII art at the top.
   static Future<String> buildEntryBanner([

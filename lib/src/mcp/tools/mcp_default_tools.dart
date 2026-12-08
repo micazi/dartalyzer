@@ -4,6 +4,7 @@ import 'get_callees_tool.dart';
 import 'get_callers_tool.dart';
 import 'get_diagnostics_tool.dart';
 import 'get_project_context_tool.dart';
+import 'get_references_tool.dart';
 import 'get_symbol_tool.dart';
 import 'get_type_hierarchy_tool.dart';
 import 'reconcile_tool.dart';
@@ -20,6 +21,7 @@ List<McpToolHandler> createDefaultMcpTools(McpProjectSession session) {
     GetSymbolTool(session),
     GetCallersTool(session),
     GetCalleesTool(session),
+    GetReferencesTool(session),
     GetTypeHierarchyTool(session),
     GetDiagnosticsTool(session),
     ReconcileTool(session),

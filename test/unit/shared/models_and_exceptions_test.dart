@@ -121,8 +121,9 @@ void main() {
       expect(initial.toString(), contains('Uninitialized'));
 
       DartalyzerConfig.defaults.saveToDirectory(tempDir.path);
-      Directory(p.join(tempDir.path, '.dartalyzer', 'docs'))
-          .createSync(recursive: true);
+      Directory(
+        p.join(tempDir.path, '.dartalyzer', 'docs'),
+      ).createSync(recursive: true);
 
       final ready = DartalyzerStatus.inspect(
         projectRoot: tempDir.path,

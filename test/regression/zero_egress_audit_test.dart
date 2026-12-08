@@ -64,76 +64,79 @@ void main() {
       );
     });
 
-    test('Coordinator, Index, Documentation, and MCP session execute with zero outbound HTTP', () async {
-      final tempDir = Directory.systemTemp.createTempSync('zero_egress_');
-      addTearDown(() {
-        if (tempDir.existsSync()) {
-          tempDir.deleteSync(recursive: true);
-        }
-      });
+    test(
+      'Coordinator, Index, Documentation, and MCP session execute with zero outbound HTTP',
+      () async {
+        final tempDir = Directory.systemTemp.createTempSync('zero_egress_');
+        addTearDown(() {
+          if (tempDir.existsSync()) {
+            tempDir.deleteSync(recursive: true);
+          }
+        });
 
-      File(p.join(tempDir.path, 'pubspec.yaml')).writeAsStringSync('''
+        File(p.join(tempDir.path, 'pubspec.yaml')).writeAsStringSync('''
 name: zero_egress_pkg
 environment:
   sdk: "^3.13.4"
 ''');
-      Directory(p.join(tempDir.path, 'lib')).createSync(recursive: true);
-      final mainFile = File(p.join(tempDir.path, 'lib', 'main.dart'))
-        ..writeAsStringSync('''
+        Directory(p.join(tempDir.path, 'lib')).createSync(recursive: true);
+        final mainFile = File(p.join(tempDir.path, 'lib', 'main.dart'))
+          ..writeAsStringSync('''
 class Engine {
   int compute(int x) => x * 2;
 }
 ''');
 
-      await HttpOverrides.runZoned(() async {
-        final coordinator = await DartalyzerCoordinator.initialize(
-          tempDir.path,
-        );
-        try {
-          final idxRes = await coordinator.index();
-          expect(idxRes.isSuccess, isTrue);
-
-          final idx = await coordinator.openIndex();
+        await HttpOverrides.runZoned(() async {
+          final coordinator = await DartalyzerCoordinator.initialize(
+            tempDir.path,
+          );
           try {
-            final hits = await idx.searchLexical('Engine');
-            expect(hits, isNotEmpty);
-          } finally {
-            await idx.close();
-          }
+            final idxRes = await coordinator.index();
+            expect(idxRes.isSuccess, isTrue);
 
-          mainFile.writeAsStringSync('''
+            final idx = await coordinator.openIndex();
+            try {
+              final hits = await idx.searchLexical('Engine');
+              expect(hits, isNotEmpty);
+            } finally {
+              await idx.close();
+            }
+
+            mainFile.writeAsStringSync('''
 class Engine {
   int compute(int x) => x * 3;
 }
 ''');
-          final recon = await coordinator.reconcile();
-          expect(recon.isSuccess, isTrue);
+            final recon = await coordinator.reconcile();
+            expect(recon.isSuccess, isTrue);
 
-          final docs = await coordinator.writeDocumentation();
-          expect(docs.writtenFiles, isNotEmpty);
+            final docs = await coordinator.writeDocumentation();
+            expect(docs.writtenFiles, isNotEmpty);
 
-          final status = await coordinator.status();
-          expect(status.isReady, isTrue);
-        } finally {
-          await coordinator.close();
-        }
+            final status = await coordinator.status();
+            expect(status.isReady, isTrue);
+          } finally {
+            await coordinator.close();
+          }
 
-        final session = await McpProjectSession.open(tempDir.path);
-        try {
-          final mcpStatus = await session.getStatus();
-          expect(mcpStatus.isReady, isTrue);
-        } finally {
-          await session.close();
-        }
+          final session = await McpProjectSession.open(tempDir.path);
+          try {
+            final mcpStatus = await session.getStatus();
+            expect(mcpStatus.isReady, isTrue);
+          } finally {
+            await session.close();
+          }
 
-        final cleaner = await DartalyzerCoordinator.open(tempDir.path);
-        try {
-          final cleanRes = await cleaner.clean(includeDocs: true);
-          expect(cleanRes.cleanedIndex, isTrue);
-        } finally {
-          await cleaner.close();
-        }
-      }, createHttpClient: _ForbidNetworkHttpOverrides().createHttpClient);
-    });
+          final cleaner = await DartalyzerCoordinator.open(tempDir.path);
+          try {
+            final cleanRes = await cleaner.clean(includeDocs: true);
+            expect(cleanRes.cleanedIndex, isTrue);
+          } finally {
+            await cleaner.close();
+          }
+        }, createHttpClient: _ForbidNetworkHttpOverrides().createHttpClient);
+      },
+    );
   });
 }

@@ -42,7 +42,8 @@ final class ReconcileTool implements McpToolHandler {
         },
         'include_generated': {
           'type': 'boolean',
-          'description': 'Overrides whether generated Dart files (*.g.dart, etc.) are indexed.',
+          'description':
+              'Overrides whether generated Dart files (*.g.dart, etc.) are indexed.',
         },
       },
     },

@@ -81,129 +81,132 @@ class SampleService {
       CliTestHarness.deleteTempProject(tempDir);
     });
 
-    test('lists all 3 resources, reads pre/post-index payloads, detects staleness, and handles unknown URI', () async {
-      final session = await McpProjectSession.open(tempDir.path);
-      addTearDown(session.close);
+    test(
+      'lists all 3 resources, reads pre/post-index payloads, detects staleness, and handles unknown URI',
+      () async {
+        final session = await McpProjectSession.open(tempDir.path);
+        addTearDown(session.close);
 
-      // 1. Pre-index: list, read project & dependencies, index/stats -> -32010, unknown -> -32002
-      final preResponses = await _runServer(session, [
-        {
-          'jsonrpc': '2.0',
-          'id': 1,
-          'method': 'initialize',
-          'params': {'protocolVersion': '2025-03-26'},
-        },
-        {'jsonrpc': '2.0', 'id': 2, 'method': 'resources/list'},
-        {
-          'jsonrpc': '2.0',
-          'id': 3,
-          'method': 'resources/read',
-          'params': {'uri': 'dartalyzer://context/project'},
-        },
-        {
-          'jsonrpc': '2.0',
-          'id': 4,
-          'method': 'resources/read',
-          'params': {'uri': 'dartalyzer://context/dependencies'},
-        },
-        {
-          'jsonrpc': '2.0',
-          'id': 5,
-          'method': 'resources/read',
-          'params': {'uri': 'dartalyzer://index/stats'},
-        },
-        {
-          'jsonrpc': '2.0',
-          'id': 6,
-          'method': 'resources/read',
-          'params': {'uri': 'dartalyzer://unknown/uri'},
-        },
-      ]);
+        // 1. Pre-index: list, read project & dependencies, index/stats -> -32010, unknown -> -32002
+        final preResponses = await _runServer(session, [
+          {
+            'jsonrpc': '2.0',
+            'id': 1,
+            'method': 'initialize',
+            'params': {'protocolVersion': '2025-03-26'},
+          },
+          {'jsonrpc': '2.0', 'id': 2, 'method': 'resources/list'},
+          {
+            'jsonrpc': '2.0',
+            'id': 3,
+            'method': 'resources/read',
+            'params': {'uri': 'dartalyzer://context/project'},
+          },
+          {
+            'jsonrpc': '2.0',
+            'id': 4,
+            'method': 'resources/read',
+            'params': {'uri': 'dartalyzer://context/dependencies'},
+          },
+          {
+            'jsonrpc': '2.0',
+            'id': 5,
+            'method': 'resources/read',
+            'params': {'uri': 'dartalyzer://index/stats'},
+          },
+          {
+            'jsonrpc': '2.0',
+            'id': 6,
+            'method': 'resources/read',
+            'params': {'uri': 'dartalyzer://unknown/uri'},
+          },
+        ]);
 
-      final listedUris =
-          (preResponses[1]['result']['resources'] as List<dynamic>)
-              .map((r) => r['uri'] as String)
-              .toList();
-      expect(
-        listedUris,
-        equals([
-          'dartalyzer://context/dependencies',
-          'dartalyzer://context/project',
-          'dartalyzer://index/stats',
-        ]),
-      );
+        final listedUris =
+            (preResponses[1]['result']['resources'] as List<dynamic>)
+                .map((r) => r['uri'] as String)
+                .toList();
+        expect(
+          listedUris,
+          equals([
+            'dartalyzer://context/dependencies',
+            'dartalyzer://context/project',
+            'dartalyzer://index/stats',
+          ]),
+        );
 
-      final projectJson = _resourceJson(preResponses[2]);
-      expect(projectJson['project_name'], equals('mcp_resources_sample'));
-      expect(projectJson['index_status']['exists'], isFalse);
+        final projectJson = _resourceJson(preResponses[2]);
+        expect(projectJson['project_name'], equals('mcp_resources_sample'));
+        expect(projectJson['index_status']['exists'], isFalse);
 
-      final depsJson = _resourceJson(preResponses[3]);
-      expect(depsJson['project_name'], equals('mcp_resources_sample'));
-      expect(
-        (depsJson['declared_dependencies'] as List<dynamic>).any(
-          (d) => d['name'] == 'path',
-        ),
-        isTrue,
-      );
+        final depsJson = _resourceJson(preResponses[3]);
+        expect(depsJson['project_name'], equals('mcp_resources_sample'));
+        expect(
+          (depsJson['declared_dependencies'] as List<dynamic>).any(
+            (d) => d['name'] == 'path',
+          ),
+          isTrue,
+        );
 
-      expect(
-        preResponses[4]['error']['code'],
-        equals(JsonRpcErrorCodes.indexNotFound),
-      );
-      expect(
-        preResponses[5]['error']['code'],
-        equals(JsonRpcErrorCodes.resourceNotFound),
-      );
+        expect(
+          preResponses[4]['error']['code'],
+          equals(JsonRpcErrorCodes.indexNotFound),
+        );
+        expect(
+          preResponses[5]['error']['code'],
+          equals(JsonRpcErrorCodes.resourceNotFound),
+        );
 
-      // 2. Build index and read dartalyzer://index/stats
-      await session.reconcile();
-      final postResponses = await _runServer(session, [
-        {
-          'jsonrpc': '2.0',
-          'id': 10,
-          'method': 'initialize',
-          'params': {'protocolVersion': '2025-03-26'},
-        },
-        {
-          'jsonrpc': '2.0',
-          'id': 11,
-          'method': 'resources/read',
-          'params': {'uri': 'dartalyzer://index/stats'},
-        },
-      ]);
+        // 2. Build index and read dartalyzer://index/stats
+        await session.reconcile();
+        final postResponses = await _runServer(session, [
+          {
+            'jsonrpc': '2.0',
+            'id': 10,
+            'method': 'initialize',
+            'params': {'protocolVersion': '2025-03-26'},
+          },
+          {
+            'jsonrpc': '2.0',
+            'id': 11,
+            'method': 'resources/read',
+            'params': {'uri': 'dartalyzer://index/stats'},
+          },
+        ]);
 
-      final statsJson = _resourceJson(postResponses[1]);
-      expect(statsJson['statistics']['file_count'], equals(1));
-      expect(statsJson['statistics']['symbol_count'], greaterThan(0));
-      expect(statsJson['index']['is_stale'], isFalse);
+        final statsJson = _resourceJson(postResponses[1]);
+        expect(statsJson['statistics']['file_count'], equals(1));
+        expect(statsJson['statistics']['symbol_count'], greaterThan(0));
+        expect(statsJson['index']['is_stale'], isFalse);
 
-      // 3. Edit file -> index/stats surfaces live staleness warning
-      final sampleFile = File(p.join(tempDir.path, 'lib', 'sample.dart'));
-      sampleFile.writeAsStringSync(
-        '${sampleFile.readAsStringSync()}\n// edited\n',
-      );
-      sampleFile.setLastModifiedSync(
-        DateTime.now().add(const Duration(seconds: 2)),
-      );
+        // 3. Edit file -> index/stats surfaces live staleness warning
+        final sampleFile = File(p.join(tempDir.path, 'lib', 'sample.dart'));
+        sampleFile.writeAsStringSync(
+          '${sampleFile.readAsStringSync()}\n// edited\n',
+        );
+        sampleFile.setLastModifiedSync(
+          DateTime.now().add(const Duration(seconds: 2)),
+        );
 
-      final staleResponses = await _runServer(session, [
-        {
-          'jsonrpc': '2.0',
-          'id': 20,
-          'method': 'initialize',
-          'params': {'protocolVersion': '2025-03-26'},
-        },
-        {
-          'jsonrpc': '2.0',
-          'id': 21,
-          'method': 'resources/read',
-          'params': {'uri': 'dartalyzer://index/stats'},
-        },
-      ]);
+        final staleResponses = await _runServer(session, [
+          {
+            'jsonrpc': '2.0',
+            'id': 20,
+            'method': 'initialize',
+            'params': {'protocolVersion': '2025-03-26'},
+          },
+          {
+            'jsonrpc': '2.0',
+            'id': 21,
+            'method': 'resources/read',
+            'params': {'uri': 'dartalyzer://index/stats'},
+          },
+        ]);
 
-      final staleJson = _resourceJson(staleResponses[1]);
-      expect(staleJson['index']['is_stale'], isTrue);
-      expect(staleJson['index']['warning'], contains('dartalyzer_reconcile'));
-    });
+        final staleJson = _resourceJson(staleResponses[1]);
+        expect(staleJson['index']['is_stale'], isTrue);
+        expect(staleJson['index']['warning'], contains('dartalyzer_reconcile'));
+      },
+    );
   });
 }

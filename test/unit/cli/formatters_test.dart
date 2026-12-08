@@ -72,90 +72,142 @@ void main() {
       isPublic: true,
     );
 
-    test('formats search, callees, hierarchy, diagnostics, stats, and missing index', () {
-      // Search JSON & text
-      final searchJson = QueryFormatter.formatSearchResults([
-        SymbolSearchResult(
-          symbol: sym,
-          matchSnippet: '<b>MyService</b>',
-          rank: -1.5,
-        ),
-      ], isJson: true);
-      expect(jsonDecode(searchJson), isList);
-      expect(
-        QueryFormatter.formatSearchResults(const []),
-        contains('No matching symbols found'),
-      );
+    test(
+      'formats search, callees, hierarchy, diagnostics, stats, and missing index',
+      () {
+        // Search JSON & text
+        final searchJson = QueryFormatter.formatSearchResults([
+          SymbolSearchResult(
+            symbol: sym,
+            matchSnippet: '<b>MyService</b>',
+            rank: -1.5,
+          ),
+        ], isJson: true);
+        expect(jsonDecode(searchJson), isList);
+        expect(
+          QueryFormatter.formatSearchResults(const []),
+          contains('No matching symbols found'),
+        );
 
-      // Callees JSON & text
-      final calleesJson = QueryFormatter.formatCallees(
-        caller: 'main',
-        callees: [sym],
-        isJson: true,
-      );
-      expect((jsonDecode(calleesJson) as Map)['caller'], equals('main'));
-      expect(
-        QueryFormatter.formatCallees(caller: 'main', callees: const []),
-        contains('No callees found'),
-      );
+        // Callees JSON & text
+        final calleesJson = QueryFormatter.formatCallees(
+          caller: 'main',
+          callees: [sym],
+          isJson: true,
+        );
+        expect((jsonDecode(calleesJson) as Map)['caller'], equals('main'));
+        expect(
+          QueryFormatter.formatCallees(caller: 'main', callees: const []),
+          contains('No callees found'),
+        );
 
-      // Hierarchy JSON & text
-      final hierarchyJson = QueryFormatter.formatHierarchy(
-        symbol: 'MyService',
-        superclass: sym,
-        subclasses: [sym],
-        implementations: [sym],
-        isJson: true,
-      );
-      expect((jsonDecode(hierarchyJson) as Map)['symbol'], equals('MyService'));
-      expect(
-        QueryFormatter.formatHierarchy(
+        // Hierarchy JSON & text
+        final hierarchyJson = QueryFormatter.formatHierarchy(
           symbol: 'MyService',
-          subclasses: const [],
-          implementations: const [],
-        ),
-        contains('None'),
-      );
+          superclass: sym,
+          subclasses: [sym],
+          implementations: [sym],
+          isJson: true,
+        );
+        expect(
+          (jsonDecode(hierarchyJson) as Map)['symbol'],
+          equals('MyService'),
+        );
+        expect(
+          QueryFormatter.formatHierarchy(
+            symbol: 'MyService',
+            subclasses: const [],
+            implementations: const [],
+          ),
+          contains('None'),
+        );
 
-      // Diagnostics JSON & text
-      final diag = DartalyzerDiagnostic(
-        code: 'return_of_invalid_type',
-        message: 'Bad return',
-        severity: DiagnosticSeverity.error,
-        location: sym.location,
-      );
-      final diagJson = QueryFormatter.formatDiagnostics([diag], isJson: true);
-      expect(jsonDecode(diagJson), isList);
-      expect(
-        QueryFormatter.formatDiagnostics(const []),
-        contains('No diagnostics found'),
-      );
+        // Diagnostics JSON & text
+        final diag = DartalyzerDiagnostic(
+          code: 'return_of_invalid_type',
+          message: 'Bad return',
+          severity: DiagnosticSeverity.error,
+          location: sym.location,
+        );
+        final diagJson = QueryFormatter.formatDiagnostics([diag], isJson: true);
+        expect(jsonDecode(diagJson), isList);
+        expect(
+          QueryFormatter.formatDiagnostics(const []),
+          contains('No diagnostics found'),
+        );
 
-      // Stats JSON & text
-      const stats = IndexStatistics(
-        fileCount: 3,
-        symbolCount: 12,
-        relationshipCount: 8,
-        diagnosticCount: 1,
-      );
-      expect(
-        (jsonDecode(QueryFormatter.formatStats(stats, isJson: true))
-            as Map)['file_count'],
-        equals(3),
-      );
-      expect(QueryFormatter.formatStats(stats), contains('Declarations: 12'));
+        // Stats JSON & text
+        const stats = IndexStatistics(
+          fileCount: 3,
+          symbolCount: 12,
+          relationshipCount: 8,
+          diagnosticCount: 1,
+        );
+        expect(
+          (jsonDecode(QueryFormatter.formatStats(stats, isJson: true))
+              as Map)['file_count'],
+          equals(3),
+        );
+        expect(QueryFormatter.formatStats(stats), contains('Declarations: 12'));
 
-      // Index missing
-      final missingJson = QueryFormatter.formatIndexMissing(
-        path: '/proj',
-        isJson: true,
-      );
-      expect((jsonDecode(missingJson) as Map)['index_missing'], isTrue);
-      expect(
-        QueryFormatter.formatIndexMissing(path: '/proj'),
-        contains('dartalyzer index'),
-      );
-    });
+        // Index missing
+        final missingJson = QueryFormatter.formatIndexMissing(
+          path: '/proj',
+          isJson: true,
+        );
+        expect((jsonDecode(missingJson) as Map)['index_missing'], isTrue);
+        expect(
+          QueryFormatter.formatIndexMissing(path: '/proj'),
+          contains('dartalyzer index'),
+        );
+
+        // Callers with callSites only (empty callers list) must not say "No callers found."
+        final rel = DartalyzerRelationship(
+          fromId: sym.id,
+          toId: sym.id,
+          kind: RelationshipKind.calls_,
+          location: sym.location,
+          description: 'MyService calls MyService',
+        );
+        final callersWithSites = QueryFormatter.formatCallers(
+          target: 'MyService',
+          callers: const [],
+          callSites: [rel],
+        );
+        expect(callersWithSites, contains('Total Call Sites: 1'));
+        expect(callersWithSites, isNot(contains('No callers found')));
+
+        // References JSON & text & empty
+        final refsJson = QueryFormatter.formatReferences(
+          target: 'MyService',
+          resolvedTargetIds: [sym.id.canonicalValue],
+          referencers: [sym],
+          references: [rel],
+          isJson: true,
+        );
+        final refsMap = jsonDecode(refsJson) as Map<String, dynamic>;
+        expect(refsMap['target'], equals('MyService'));
+        expect(refsMap['counts_by_kind'], equals({'calls': 1}));
+
+        final refsText = QueryFormatter.formatReferences(
+          target: 'MyService',
+          resolvedTargetIds: [sym.id.canonicalValue],
+          referencers: [sym],
+          references: [rel],
+        );
+        expect(refsText, contains('References for: MyService'));
+        expect(refsText, contains('Total References: 1'));
+        expect(
+          QueryFormatter.formatReferences(
+            target: 'MyService',
+            resolvedTargetIds: const [],
+            referencers: const [],
+            references: const [],
+          ),
+          contains('No references found'),
+        );
+      },
+    );
   });
 
   group('StatusFormatter & ExitCodes', () {

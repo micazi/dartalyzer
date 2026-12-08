@@ -58,23 +58,29 @@ void main() {
       test(
         'discovers roots, Dart files, and deterministic structure tree',
         () async {
-          File(p.join(tempDir.path, 'pubspec.yaml'))
-              .writeAsStringSync('name: p');
+          File(
+            p.join(tempDir.path, 'pubspec.yaml'),
+          ).writeAsStringSync('name: p');
           Directory(p.join(tempDir.path, 'lib')).createSync();
           Directory(p.join(tempDir.path, 'bin')).createSync();
           Directory(p.join(tempDir.path, 'test')).createSync();
           Directory(p.join(tempDir.path, 'build')).createSync();
 
-          File(p.join(tempDir.path, 'lib', 'app.dart'))
-              .writeAsStringSync('class A {}');
-          File(p.join(tempDir.path, 'lib', 'app.g.dart'))
-              .writeAsStringSync('// gen');
-          File(p.join(tempDir.path, 'bin', 'cli.dart'))
-              .writeAsStringSync('void main() {}');
-          File(p.join(tempDir.path, 'test', 'app_test.dart'))
-              .writeAsStringSync('void main() {}');
-          File(p.join(tempDir.path, 'build', 'ignored.dart'))
-              .writeAsStringSync('// ignored');
+          File(
+            p.join(tempDir.path, 'lib', 'app.dart'),
+          ).writeAsStringSync('class A {}');
+          File(
+            p.join(tempDir.path, 'lib', 'app.g.dart'),
+          ).writeAsStringSync('// gen');
+          File(
+            p.join(tempDir.path, 'bin', 'cli.dart'),
+          ).writeAsStringSync('void main() {}');
+          File(
+            p.join(tempDir.path, 'test', 'app_test.dart'),
+          ).writeAsStringSync('void main() {}');
+          File(
+            p.join(tempDir.path, 'build', 'ignored.dart'),
+          ).writeAsStringSync('// ignored');
 
           final roots = await discoverSourceRoots(tempDir.path);
           expect(
@@ -166,8 +172,9 @@ environment:
     });
 
     test('returns null when no workspace is configured', () async {
-      File(p.join(tempDir.path, 'pubspec.yaml'))
-          .writeAsStringSync('name: solo');
+      File(
+        p.join(tempDir.path, 'pubspec.yaml'),
+      ).writeAsStringSync('name: solo');
       expect(await discoverWorkspace(tempDir.path), isNull);
     });
   });

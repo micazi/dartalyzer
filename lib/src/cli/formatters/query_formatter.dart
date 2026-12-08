@@ -136,19 +136,21 @@ abstract final class QueryFormatter {
     buffer.writeln('  Total Callers: ${callers.length}');
     buffer.writeln('  Total Call Sites: ${callSites.length}');
 
-    if (callers.isEmpty) {
+    if (callers.isEmpty && callSites.isEmpty) {
       buffer.writeln('  No callers found.'.withColor(ConsoleColor.grey));
       return buffer.toString().trimRight();
     }
 
-    buffer.writeln('\n  Caller Declarations:'.withColor(ConsoleColor.white));
-    for (final c in callers) {
-      buffer.writeln(
-        '    - ${c.name} (${c.kind.name}) in ${c.location.filePath}:${c.location.startLine}',
-      );
-      buffer.writeln(
-        '      ${c.id.canonicalValue}'.withColor(ConsoleColor.grey),
-      );
+    if (callers.isNotEmpty) {
+      buffer.writeln('\n  Caller Declarations:'.withColor(ConsoleColor.white));
+      for (final c in callers) {
+        buffer.writeln(
+          '    - ${c.name} (${c.kind.name}) in ${c.location.filePath}:${c.location.startLine}',
+        );
+        buffer.writeln(
+          '      ${c.id.canonicalValue}'.withColor(ConsoleColor.grey),
+        );
+      }
     }
 
     if (callSites.isNotEmpty) {
@@ -158,6 +160,84 @@ abstract final class QueryFormatter {
             ? '${cs.location!.filePath}:${cs.location!.startLine}'
             : 'unknown location';
         buffer.writeln('    - from ${cs.fromId.canonicalValue} at $loc');
+      }
+    }
+
+    return buffer.toString().trimRight();
+  }
+
+  /// Formats incoming reference query results.
+  static String formatReferences({
+    required String target,
+    required List<String> resolvedTargetIds,
+    required List<DartalyzerSymbol> referencers,
+    required List<DartalyzerRelationship> references,
+    bool isJson = false,
+  }) {
+    final countsByKind = <String, int>{};
+    for (final r in references) {
+      final label = r.kind.label;
+      countsByKind[label] = (countsByKind[label] ?? 0) + 1;
+    }
+    final sortedCounts = Map<String, int>.fromEntries(
+      countsByKind.entries.toList()..sort((a, b) => a.key.compareTo(b.key)),
+    );
+
+    if (isJson) {
+      return jsonEncode({
+        'target': target,
+        'resolved_target_ids': resolvedTargetIds,
+        'referencers': referencers.map((r) => r.toJson()).toList(),
+        'references': references.map((r) => r.toJson()).toList(),
+        'counts_by_kind': sortedCounts,
+      });
+    }
+
+    final buffer = StringBuffer();
+    buffer.writeln(
+      '=== References for: $target ==='.withColor(ConsoleColor.cyan),
+    );
+    buffer.writeln('  Total Referencers: ${referencers.length}');
+    buffer.writeln('  Total References: ${references.length}');
+
+    if (sortedCounts.isNotEmpty) {
+      final summary = sortedCounts.entries
+          .map((e) => '${e.key}: ${e.value}')
+          .join(', ');
+      buffer.writeln('  Kinds: $summary');
+    }
+
+    if (referencers.isEmpty && references.isEmpty) {
+      buffer.writeln('  No references found.'.withColor(ConsoleColor.grey));
+      return buffer.toString().trimRight();
+    }
+
+    if (referencers.isNotEmpty) {
+      buffer.writeln(
+        '\n  Referencing Declarations:'.withColor(ConsoleColor.white),
+      );
+      for (final r in referencers) {
+        buffer.writeln(
+          '    - ${r.name} (${r.kind.name}) in ${r.location.filePath}:${r.location.startLine}',
+        );
+        buffer.writeln(
+          '      ${r.id.canonicalValue}'.withColor(ConsoleColor.grey),
+        );
+      }
+    }
+
+    if (references.isNotEmpty) {
+      buffer.writeln('\n  Reference Sites:'.withColor(ConsoleColor.white));
+      for (final ref in references) {
+        final loc = ref.location != null
+            ? '${ref.location!.filePath}:${ref.location!.startLine}:${ref.location!.startColumn}'
+            : 'unknown location';
+        final desc = (ref.description != null && ref.description!.isNotEmpty)
+            ? ' (${ref.description})'
+            : '';
+        buffer.writeln(
+          '    - [${ref.kind.label}] from ${ref.fromId.canonicalValue} at $loc$desc',
+        );
       }
     }
 

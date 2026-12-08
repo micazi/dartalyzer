@@ -139,6 +139,7 @@ void runGreeting() {
               'dartalyzer_get_symbol',
               'dartalyzer_get_callers',
               'dartalyzer_get_callees',
+              'dartalyzer_get_references',
               'dartalyzer_get_type_hierarchy',
               'dartalyzer_get_diagnostics',
               'dartalyzer_reconcile',

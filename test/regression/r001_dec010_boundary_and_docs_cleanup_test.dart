@@ -72,33 +72,37 @@ void main() {
       }
     });
 
-    test('writeDocumentation outputs exclusively to .dartalyzer/docs/ and never legacy folders', () async {
-      final coordinator = await DartalyzerCoordinator.open(
-        fixtures.fixture('basic_dart_package'),
-      );
-      addTearDown(() => coordinator.close());
-
-      await coordinator.index();
-      final docResult = await coordinator.writeDocumentation();
-
-      expect(
-        docResult.writtenFiles,
-        unorderedEquals([
-          'README.md',
-          'project.md',
-          'structure.md',
-          'dependencies.md',
-          'analysis.md',
-        ]),
-      );
-
-      for (final legacy in ['context', 'analysis', 'index']) {
-        expect(
-          Directory(p.join(coordinator.rootPath, '.dartalyzer', legacy))
-              .existsSync(),
-          isFalse,
+    test(
+      'writeDocumentation outputs exclusively to .dartalyzer/docs/ and never legacy folders',
+      () async {
+        final coordinator = await DartalyzerCoordinator.open(
+          fixtures.fixture('basic_dart_package'),
         );
-      }
-    });
+        addTearDown(() => coordinator.close());
+
+        await coordinator.index();
+        final docResult = await coordinator.writeDocumentation();
+
+        expect(
+          docResult.writtenFiles,
+          unorderedEquals([
+            'README.md',
+            'project.md',
+            'structure.md',
+            'dependencies.md',
+            'analysis.md',
+          ]),
+        );
+
+        for (final legacy in ['context', 'analysis', 'index']) {
+          expect(
+            Directory(
+              p.join(coordinator.rootPath, '.dartalyzer', legacy),
+            ).existsSync(),
+            isFalse,
+          );
+        }
+      },
+    );
   });
 }

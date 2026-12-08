@@ -187,6 +187,26 @@ final class SqliteIndex implements DartalyzerIndex {
     return findSymbols(SymbolQuery(name: name));
   }
 
+  /// Lookup by exact qualified name (e.g. `ClassName.memberName`).
+  @override
+  Future<List<DartalyzerSymbol>> findByQualifiedName(
+    String qualifiedName,
+  ) async {
+    _checkOpen();
+    final trimmed = qualifiedName.trim();
+    if (trimmed.isEmpty) return const [];
+    final rows = _db.select(
+      '''
+      SELECT * FROM symbols
+      WHERE instr(id, '#') > 0
+        AND substr(id, instr(id, '#') + 1) = ?
+      ORDER BY id ASC
+      ''',
+      [trimmed],
+    );
+    return rows.map(_rowToSymbol).toList(growable: false);
+  }
+
   /// Convenience lookup by symbol kind.
   @override
   Future<List<DartalyzerSymbol>> findByKind(SymbolKind kind) {
@@ -318,6 +338,22 @@ final class SqliteIndex implements DartalyzerIndex {
     _checkOpen();
     final joinCol = incoming ? 'r.from_id' : 'r.to_id';
     final filterCol = incoming ? 'r.to_id' : 'r.from_id';
+    if (deduplicate) {
+      final rows = _db.select(
+        '''
+        SELECT s.*
+        FROM relationships r
+        JOIN symbols s ON s.id = $joinCol
+        WHERE $filterCol = ? AND r.kind = ?
+        GROUP BY s.id
+        ORDER BY MIN(r.id) ASC
+        LIMIT ? OFFSET ?
+        ''',
+        [id.canonicalValue, kind.label, limit, offset],
+      );
+      return rows.map(_rowToSymbol).toList(growable: false);
+    }
+
     final rows = _db.select(
       '''
       SELECT s.*
@@ -330,19 +366,7 @@ final class SqliteIndex implements DartalyzerIndex {
       [id.canonicalValue, kind.label, limit, offset],
     );
 
-    if (!deduplicate) {
-      return rows.map(_rowToSymbol).toList(growable: false);
-    }
-
-    final seen = <SymbolId>{};
-    final results = <DartalyzerSymbol>[];
-    for (final row in rows) {
-      final sym = _rowToSymbol(row);
-      if (seen.add(sym.id)) {
-        results.add(sym);
-      }
-    }
-    return results;
+    return rows.map(_rowToSymbol).toList(growable: false);
   }
 
   /// Finds the direct superclass of [classId], if any.
@@ -418,38 +442,171 @@ final class SqliteIndex implements DartalyzerIndex {
     return rows.map(_rowToSymbol).toList(growable: false);
   }
 
-  // ─── Call Graph Queries ─────────────────────────────────────────────
+  // ─── Call Graph & Reference Queries ──────────────────────────────────
 
-  /// Finds caller symbols that invoke [targetId].
+  static final Set<RelationshipKind> _defaultReferenceKinds = Set.unmodifiable(
+    RelationshipKind.values.where((k) => k != RelationshipKind.contains_),
+  );
+
+  SymbolKind? _lookupSymbolKind(SymbolId id) {
+    final rows = _db.select('SELECT kind FROM symbols WHERE id = ? LIMIT 1', [
+      id.canonicalValue,
+    ]);
+    if (rows.isEmpty) return null;
+    return SymbolKind.fromLabel(rows.first['kind'] as String);
+  }
+
+  ({Set<RelationshipKind> kinds, bool includeConstructorChildren})
+  _callerQuerySpec(SymbolId targetId) {
+    final kind = _lookupSymbolKind(targetId);
+    switch (kind) {
+      case SymbolKind.getter_:
+      case SymbolKind.setter_:
+      case SymbolKind.field_:
+      case SymbolKind.topLevelVariable_:
+      case SymbolKind.enumConstant_:
+        return (
+          kinds: const {RelationshipKind.calls_, RelationshipKind.references_},
+          includeConstructorChildren: false,
+        );
+      case SymbolKind.constructor_:
+        return (
+          kinds: const {
+            RelationshipKind.calls_,
+            RelationshipKind.instantiates_,
+          },
+          includeConstructorChildren: false,
+        );
+      case SymbolKind.class_:
+      case SymbolKind.enum_:
+      case SymbolKind.extensionType_:
+        return (
+          kinds: const {
+            RelationshipKind.calls_,
+            RelationshipKind.instantiates_,
+          },
+          includeConstructorChildren: true,
+        );
+      case SymbolKind.function_:
+      case SymbolKind.method_:
+        return (
+          kinds: const {RelationshipKind.calls_},
+          includeConstructorChildren: false,
+        );
+      case null:
+      case SymbolKind.mixin_:
+      case SymbolKind.extension_:
+      case SymbolKind.typedef_:
+        return (
+          kinds: const {
+            RelationshipKind.calls_,
+            RelationshipKind.instantiates_,
+          },
+          includeConstructorChildren: false,
+        );
+    }
+  }
+
+  ({String whereSql, List<Object?> params}) _buildTargetWhereClause({
+    required SymbolId targetId,
+    required Set<RelationshipKind> kinds,
+    required bool includeConstructorChildren,
+  }) {
+    final sortedLabels = kinds.map((k) => k.label).toList()..sort();
+    final kindPlaceholders = List.filled(sortedLabels.length, '?').join(', ');
+    final params = <Object?>[targetId.canonicalValue, ...sortedLabels];
+
+    if (!includeConstructorChildren) {
+      return (
+        whereSql: 'r.to_id = ? AND r.kind IN ($kindPlaceholders)',
+        params: params,
+      );
+    }
+
+    final childKinds = kinds.intersection(const {
+      RelationshipKind.calls_,
+      RelationshipKind.instantiates_,
+      RelationshipKind.references_,
+      RelationshipKind.annotatedWith_,
+    });
+    if (childKinds.isEmpty) {
+      return (
+        whereSql: 'r.to_id = ? AND r.kind IN ($kindPlaceholders)',
+        params: params,
+      );
+    }
+
+    final sortedChildLabels = childKinds.map((k) => k.label).toList()..sort();
+    final childPlaceholders = List.filled(
+      sortedChildLabels.length,
+      '?',
+    ).join(', ');
+    params.add(targetId.canonicalValue);
+    params.addAll(sortedChildLabels);
+
+    return (
+      whereSql:
+          '((r.to_id = ? AND r.kind IN ($kindPlaceholders)) '
+          "OR (r.to_id IN (SELECT id FROM symbols WHERE parent_id = ? AND kind = 'constructor') "
+          'AND r.kind IN ($childPlaceholders)))',
+      params: params,
+    );
+  }
+
+  /// Finds caller symbols that invoke or access [targetId].
   @override
   Future<List<DartalyzerSymbol>> getCallers(
     SymbolId targetId, {
     int limit = 100,
     int offset = 0,
   }) async {
-    return _queryRelatedSymbols(
-      id: targetId,
-      kind: RelationshipKind.calls_,
-      incoming: true,
-      limit: limit,
-      offset: offset,
-      deduplicate: true,
+    _checkOpen();
+    final spec = _callerQuerySpec(targetId);
+    final clause = _buildTargetWhereClause(
+      targetId: targetId,
+      kinds: spec.kinds,
+      includeConstructorChildren: spec.includeConstructorChildren,
     );
+    final rows = _db.select(
+      '''
+      SELECT s.*
+      FROM relationships r
+      JOIN symbols s ON s.id = r.from_id
+      WHERE ${clause.whereSql}
+      GROUP BY s.id
+      ORDER BY MIN(r.id) ASC
+      LIMIT ? OFFSET ?
+      ''',
+      [...clause.params, limit, offset],
+    );
+    return rows.map(_rowToSymbol).toList(growable: false);
   }
 
-  /// Finds discrete call sites targeting [targetId] with exact line coordinates.
+  /// Finds discrete call or access sites targeting [targetId] with exact line coordinates.
   @override
   Future<List<DartalyzerRelationship>> getCallSites(
     SymbolId targetId, {
     int limit = 100,
     int offset = 0,
   }) async {
-    return getRelationshipsTo(
-      targetId,
-      kind: RelationshipKind.calls_,
-      limit: limit,
-      offset: offset,
+    _checkOpen();
+    final spec = _callerQuerySpec(targetId);
+    final clause = _buildTargetWhereClause(
+      targetId: targetId,
+      kinds: spec.kinds,
+      includeConstructorChildren: spec.includeConstructorChildren,
     );
+    final rows = _db.select(
+      '''
+      SELECT r.*
+      FROM relationships r
+      WHERE ${clause.whereSql}
+      ORDER BY r.id ASC
+      LIMIT ? OFFSET ?
+      ''',
+      [...clause.params, limit, offset],
+    );
+    return rows.map(_rowToRelationship).toList(growable: false);
   }
 
   /// Finds callee symbols invoked by [callerId].
@@ -467,6 +624,80 @@ final class SqliteIndex implements DartalyzerIndex {
       offset: offset,
       deduplicate: true,
     );
+  }
+
+  /// Finds declaration symbols that reference [targetId].
+  @override
+  Future<List<DartalyzerSymbol>> getReferencers(
+    SymbolId targetId, {
+    Set<RelationshipKind>? kinds,
+    int limit = 100,
+    int offset = 0,
+  }) async {
+    _checkOpen();
+    final effectiveKinds = (kinds == null || kinds.isEmpty)
+        ? _defaultReferenceKinds
+        : kinds;
+    final targetKind = _lookupSymbolKind(targetId);
+    final includeConstructorChildren =
+        targetKind == SymbolKind.class_ ||
+        targetKind == SymbolKind.enum_ ||
+        targetKind == SymbolKind.extensionType_;
+
+    final clause = _buildTargetWhereClause(
+      targetId: targetId,
+      kinds: effectiveKinds,
+      includeConstructorChildren: includeConstructorChildren,
+    );
+    final rows = _db.select(
+      '''
+      SELECT s.*
+      FROM relationships r
+      JOIN symbols s ON s.id = r.from_id
+      WHERE ${clause.whereSql}
+      GROUP BY s.id
+      ORDER BY MIN(r.id) ASC
+      LIMIT ? OFFSET ?
+      ''',
+      [...clause.params, limit, offset],
+    );
+    return rows.map(_rowToSymbol).toList(growable: false);
+  }
+
+  /// Finds discrete reference sites targeting [targetId].
+  @override
+  Future<List<DartalyzerRelationship>> getReferences(
+    SymbolId targetId, {
+    Set<RelationshipKind>? kinds,
+    int limit = 100,
+    int offset = 0,
+  }) async {
+    _checkOpen();
+    final effectiveKinds = (kinds == null || kinds.isEmpty)
+        ? _defaultReferenceKinds
+        : kinds;
+    final targetKind = _lookupSymbolKind(targetId);
+    final includeConstructorChildren =
+        targetKind == SymbolKind.class_ ||
+        targetKind == SymbolKind.enum_ ||
+        targetKind == SymbolKind.extensionType_;
+
+    final clause = _buildTargetWhereClause(
+      targetId: targetId,
+      kinds: effectiveKinds,
+      includeConstructorChildren: includeConstructorChildren,
+    );
+    final rows = _db.select(
+      '''
+      SELECT r.*
+      FROM relationships r
+      WHERE ${clause.whereSql}
+      ORDER BY r.id ASC
+      LIMIT ? OFFSET ?
+      ''',
+      [...clause.params, limit, offset],
+    );
+    return rows.map(_rowToRelationship).toList(growable: false);
   }
 
   /// Finds symbols that instantiate [targetId] via new or const constructors.

@@ -39,9 +39,9 @@ environment:
         expect(result.isSuccess, isTrue);
         expect(File(configPath).existsSync(), isTrue);
 
-        final parsedJson = jsonDecode(
-          File(configPath).readAsStringSync(),
-        ) as Map<String, dynamic>;
+        final parsedJson =
+            jsonDecode(File(configPath).readAsStringSync())
+                as Map<String, dynamic>;
         expect(parsedJson['includeGenerated'], isFalse);
         expect(parsedJson['debounceMilliseconds'], equals(250));
       },
@@ -88,26 +88,29 @@ environment:
       expect(result.isSuccess, isTrue);
     });
 
-    test('status reports accurate state for uninitialized and initialized projects', () async {
-      // 1. Before init
-      final result1 = await DartalyzerCli.execute([
-        'status',
-        '-p',
-        tempDir.path,
-      ]);
-      expect(result1.isSuccess, isTrue);
+    test(
+      'status reports accurate state for uninitialized and initialized projects',
+      () async {
+        // 1. Before init
+        final result1 = await DartalyzerCli.execute([
+          'status',
+          '-p',
+          tempDir.path,
+        ]);
+        expect(result1.isSuccess, isTrue);
 
-      // 2. Initialize
-      await DartalyzerCli.execute(['init', '-p', tempDir.path]);
+        // 2. Initialize
+        await DartalyzerCli.execute(['init', '-p', tempDir.path]);
 
-      // 3. After init
-      final result2 = await DartalyzerCli.execute([
-        'status',
-        '-p',
-        tempDir.path,
-      ]);
-      expect(result2.isSuccess, isTrue);
-    });
+        // 3. After init
+        final result2 = await DartalyzerCli.execute([
+          'status',
+          '-p',
+          tempDir.path,
+        ]);
+        expect(result2.isSuccess, isTrue);
+      },
+    );
 
     test(
       'status outputs strictly valid JSON when --json flag is supplied',

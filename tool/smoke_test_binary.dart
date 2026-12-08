@@ -237,17 +237,17 @@ Future<void> _verifyMcpStdio({
     responses[decoded['id'] as int] = decoded;
   }
 
-  final searchPayload = jsonDecode(
-    responses[2]!['result']['content'][0]['text'] as String,
-  ) as Map<String, dynamic>;
+  final searchPayload =
+      jsonDecode(responses[2]!['result']['content'][0]['text'] as String)
+          as Map<String, dynamic>;
   final results = searchPayload['results'] as List;
   if (results.isEmpty) {
     throw StateError('MCP dartalyzer_search_symbols returned empty results.');
   }
 
-  final statsPayload = jsonDecode(
-    responses[3]!['result']['contents'][0]['text'] as String,
-  ) as Map<String, dynamic>;
+  final statsPayload =
+      jsonDecode(responses[3]!['result']['contents'][0]['text'] as String)
+          as Map<String, dynamic>;
   final statsMap = statsPayload['statistics'] as Map<String, dynamic>;
   if ((statsMap['symbol_count'] as int) <= 0) {
     throw StateError('MCP stats resource reported 0 symbols.');

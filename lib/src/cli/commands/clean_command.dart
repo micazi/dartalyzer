@@ -10,7 +10,8 @@ import '../cli_context.dart';
 DartedCommand createCleanCommand() {
   return DartedCommand(
     name: 'clean',
-    helperDescription: 'Safely removes generated cache and index artifacts under .dart_tool/dartalyzer/.',
+    helperDescription:
+        'Safely removes generated cache and index artifacts under .dart_tool/dartalyzer/.',
     arguments: [CliContext.pathArgument()],
     flags: [
       DartedFlag.help,

@@ -8,6 +8,7 @@ import 'query_callees_command.dart';
 import 'query_callers_command.dart';
 import 'query_diagnostics_command.dart';
 import 'query_hierarchy_command.dart';
+import 'query_references_command.dart';
 import 'query_search_command.dart';
 import 'query_stats_command.dart';
 import 'query_symbol_command.dart';
@@ -19,6 +20,7 @@ DartedCommand createQueryCommand() {
     createQuerySymbolCommand(),
     createQueryCallersCommand(),
     createQueryCalleesCommand(),
+    createQueryReferencesCommand(),
     createQueryHierarchyCommand(),
     createQueryDiagnosticsCommand(),
     createQueryStatsCommand(),

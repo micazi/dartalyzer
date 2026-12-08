@@ -7,17 +7,20 @@ import 'package:yaml/yaml.dart';
 
 void main() {
   group('Version Parity', () {
-    test('VERSION, pubspec.yaml, DartalyzerCli.packageVersion, and McpServerInfo.version match', () {
-      final rootVersion = File('VERSION').readAsStringSync().trim();
-      final pubspecYaml =
-          loadYaml(File('pubspec.yaml').readAsStringSync()) as YamlMap;
-      final pubspecVersion = pubspecYaml['version'] as String;
-      final mcpVersion = const McpServerInfo().version;
+    test(
+      'VERSION, pubspec.yaml, DartalyzerCli.packageVersion, and McpServerInfo.version match',
+      () {
+        final rootVersion = File('VERSION').readAsStringSync().trim();
+        final pubspecYaml =
+            loadYaml(File('pubspec.yaml').readAsStringSync()) as YamlMap;
+        final pubspecVersion = pubspecYaml['version'] as String;
+        final mcpVersion = const McpServerInfo().version;
 
-      expect(rootVersion, equals('1.0.0'));
-      expect(pubspecVersion, equals(rootVersion));
-      expect(DartalyzerCli.packageVersion, equals(rootVersion));
-      expect(mcpVersion, equals(rootVersion));
-    });
+        expect(rootVersion, equals('1.0.0'));
+        expect(pubspecVersion, equals(rootVersion));
+        expect(DartalyzerCli.packageVersion, equals(rootVersion));
+        expect(mcpVersion, equals(rootVersion));
+      },
+    );
   });
 }

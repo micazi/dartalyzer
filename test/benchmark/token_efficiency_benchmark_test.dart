@@ -276,42 +276,45 @@ class CheckoutController {
       } catch (_) {}
     });
 
-    test('1. Symbol definition & documentation lookup achieves >65% token reduction', () async {
-      // Baseline: LLM greps for 'PaymentProcessor' and reads the entire file
-      final baselineText = paymentProcessorFile.readAsStringSync();
-      final baselineTokens = estimateTokens(baselineText);
+    test(
+      '1. Symbol definition & documentation lookup achieves >65% token reduction',
+      () async {
+        // Baseline: LLM greps for 'PaymentProcessor' and reads the entire file
+        final baselineText = paymentProcessorFile.readAsStringSync();
+        final baselineTokens = estimateTokens(baselineText);
 
-      // Dartalyzer: exact symbol retrieval
-      final index = await coordinator.openIndex();
-      try {
-        final symbols = await index.findByName('PaymentProcessor');
-        expect(symbols, isNotEmpty);
-        final target = symbols.first;
+        // Dartalyzer: exact symbol retrieval
+        final index = await coordinator.openIndex();
+        try {
+          final symbols = await index.findByName('PaymentProcessor');
+          expect(symbols, isNotEmpty);
+          final target = symbols.first;
 
-        final dartalyzerPayload = jsonEncode({
-          'symbolId': target.id.canonicalValue,
-          'name': target.name,
-          'kind': target.kind.name,
-          'typeSignature': target.typeSignature,
-          'docComment': target.docComment,
-          'relativePath': target.relativePath,
-          'line': target.location.startLine,
-        });
-        final dartalyzerTokens = estimateTokens(dartalyzerPayload);
+          final dartalyzerPayload = jsonEncode({
+            'symbolId': target.id.canonicalValue,
+            'name': target.name,
+            'kind': target.kind.name,
+            'typeSignature': target.typeSignature,
+            'docComment': target.docComment,
+            'relativePath': target.relativePath,
+            'line': target.location.startLine,
+          });
+          final dartalyzerTokens = estimateTokens(dartalyzerPayload);
 
-        final reductionPct =
-            ((baselineTokens - dartalyzerTokens) / baselineTokens) * 100.0;
+          final reductionPct =
+              ((baselineTokens - dartalyzerTokens) / baselineTokens) * 100.0;
 
-        expect(
-          reductionPct,
-          greaterThan(65.0),
-          reason:
-              'Token reduction was $reductionPct% (baseline: $baselineTokens tokens, dartalyzer: $dartalyzerTokens tokens)',
-        );
-      } finally {
-        await index.close();
-      }
-    });
+          expect(
+            reductionPct,
+            greaterThan(65.0),
+            reason:
+                'Token reduction was $reductionPct% (baseline: $baselineTokens tokens, dartalyzer: $dartalyzerTokens tokens)',
+          );
+        } finally {
+          await index.close();
+        }
+      },
+    );
 
     test('2. Caller graph impact analysis achieves >80% token reduction', () async {
       // Baseline: LLM greps for calls to 'charge' or 'healthCheck'.
@@ -405,42 +408,45 @@ class CheckoutController {
       }
     });
 
-    test('4. Dependency topology inspection achieves >80% token reduction', () async {
-      // Baseline: LLM reads pubspec.yaml and entire pubspec.lock file
-      final baselineText =
-          pubspecFile.readAsStringSync() + lockfile.readAsStringSync();
-      final baselineTokens = estimateTokens(baselineText);
+    test(
+      '4. Dependency topology inspection achieves >80% token reduction',
+      () async {
+        // Baseline: LLM reads pubspec.yaml and entire pubspec.lock file
+        final baselineText =
+            pubspecFile.readAsStringSync() + lockfile.readAsStringSync();
+        final baselineTokens = estimateTokens(baselineText);
 
-      // Dartalyzer: query dependencies recorded in the index
-      final index = await coordinator.openIndex();
-      try {
-        final deps = await index.getDeclaredDependencies();
-        final dartalyzerPayload = jsonEncode({
-          'dependencies': deps
-              .map(
-                (d) => {
-                  'name': d.name,
-                  'scope': d.scope.name,
-                  'versionConstraint': d.versionConstraint,
-                },
-              )
-              .toList(),
-        });
-        final dartalyzerTokens = estimateTokens(dartalyzerPayload);
+        // Dartalyzer: query dependencies recorded in the index
+        final index = await coordinator.openIndex();
+        try {
+          final deps = await index.getDeclaredDependencies();
+          final dartalyzerPayload = jsonEncode({
+            'dependencies': deps
+                .map(
+                  (d) => {
+                    'name': d.name,
+                    'scope': d.scope.name,
+                    'versionConstraint': d.versionConstraint,
+                  },
+                )
+                .toList(),
+          });
+          final dartalyzerTokens = estimateTokens(dartalyzerPayload);
 
-        final reductionPct =
-            ((baselineTokens - dartalyzerTokens) / baselineTokens) * 100.0;
+          final reductionPct =
+              ((baselineTokens - dartalyzerTokens) / baselineTokens) * 100.0;
 
-        expect(
-          reductionPct,
-          greaterThan(80.0),
-          reason:
-              'Dependency inspection reduction was $reductionPct% (baseline: $baselineTokens, dartalyzer: $dartalyzerTokens)',
-        );
-      } finally {
-        await index.close();
-      }
-    });
+          expect(
+            reductionPct,
+            greaterThan(80.0),
+            reason:
+                'Dependency inspection reduction was $reductionPct% (baseline: $baselineTokens, dartalyzer: $dartalyzerTokens)',
+          );
+        } finally {
+          await index.close();
+        }
+      },
+    );
 
     test('5. Cumulative context window preservation exceeds 80%', () async {
       // Calculate overall savings across all 4 workflows

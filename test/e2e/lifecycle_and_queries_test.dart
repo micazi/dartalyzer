@@ -528,8 +528,9 @@ class UserService {
         final oldContent = consumerFile.readAsStringSync();
         consumerFile.deleteSync();
 
-        File(p.join(rootPath, 'lib', 'client.dart'))
-            .writeAsStringSync(oldContent);
+        File(
+          p.join(rootPath, 'lib', 'client.dart'),
+        ).writeAsStringSync(oldContent);
 
         final result = await coordinator.reconcile();
         expect(result.isSuccess, isTrue);
@@ -598,38 +599,41 @@ dependencies:
       },
     );
 
-    test('7. Changes that occur while analysis is running abort commit as obsolete', () async {
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+    test(
+      '7. Changes that occur while analysis is running abort commit as obsolete',
+      () async {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
 
-      // Modify service.dart
-      serviceFile.writeAsStringSync('''
+        // Modify service.dart
+        serviceFile.writeAsStringSync('''
 class UserService {
   String getUser(int id) => 'Initial';
 }
 ''');
 
-      // Reconcile passes normally
-      final r1 = await coordinator.reconcile();
-      expect(r1.isSuccess, isTrue);
+        // Reconcile passes normally
+        final r1 = await coordinator.reconcile();
+        expect(r1.isSuccess, isTrue);
 
-      // Verify that when files on disk differ from input hashes, commit is aborted
-      // We test this directly using ReconciliationQueue pre-commit verification
-      final index = await coordinator.openIndex();
-      final genBefore = index.metadata.generationId;
+        // Verify that when files on disk differ from input hashes, commit is aborted
+        // We test this directly using ReconciliationQueue pre-commit verification
+        final index = await coordinator.openIndex();
+        final genBefore = index.metadata.generationId;
 
-      serviceFile.writeAsStringSync('''
+        serviceFile.writeAsStringSync('''
 class UserService {
   String getUser(int id) => 'RapidModification';
 }
 ''');
 
-      final r2 = await coordinator.reconcile();
-      expect(r2.isSuccess, isTrue);
+        final r2 = await coordinator.reconcile();
+        expect(r2.isSuccess, isTrue);
 
-      final indexAfter = await coordinator.openIndex();
-      final latest = await indexAfter.findByName('UserService');
-      expect(latest, isNotEmpty);
-      expect(indexAfter.metadata.generationId, isNot(equals(genBefore)));
-    });
+        final indexAfter = await coordinator.openIndex();
+        final latest = await indexAfter.findByName('UserService');
+        expect(latest, isNotEmpty);
+        expect(indexAfter.metadata.generationId, isNot(equals(genBefore)));
+      },
+    );
   });
 }

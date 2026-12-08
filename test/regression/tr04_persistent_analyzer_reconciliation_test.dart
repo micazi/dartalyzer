@@ -58,8 +58,9 @@ class Service implements GreeterInterface {
     test(
       '1. Syntactic fast-path diffContent extracts symbols and detects changes',
       () {
-        final initialContent = File(p.join(rootPath, 'lib', 'models.dart'))
-            .readAsStringSync();
+        final initialContent = File(
+          p.join(rootPath, 'lib', 'models.dart'),
+        ).readAsStringSync();
         final oldSymbols = DeclarationDiffHelper.extractSyntacticSymbols(
           content: initialContent,
           filePath: 'lib/models.dart',
@@ -143,36 +144,38 @@ class Service implements GreeterInterface {
       },
     );
 
-    test('2. Persistent coordinator analysis collection re-analyzes edits without cache staleness', () async {
-      final coordinator = await DartalyzerCoordinator.open(rootPath);
-      addTearDown(() => coordinator.close());
+    test(
+      '2. Persistent coordinator analysis collection re-analyzes edits without cache staleness',
+      () async {
+        final coordinator = await DartalyzerCoordinator.open(rootPath);
+        addTearDown(() => coordinator.close());
 
-      // 1. Initial build of index
-      final initialResult = await coordinator.index();
-      expect(initialResult.isSuccess, isTrue);
+        // 1. Initial build of index
+        final initialResult = await coordinator.index();
+        expect(initialResult.isSuccess, isTrue);
 
-      // Verify extension type and its representation parameter were indexed
-      final index = await coordinator.openIndex();
-      try {
-        final extTypeSymbols = await index.findSymbols(
-          const SymbolQuery(kind: SymbolKind.extensionType_),
-        );
-        expect(extTypeSymbols.map((s) => s.name), contains('SafeId'));
+        // Verify extension type and its representation parameter were indexed
+        final index = await coordinator.openIndex();
+        try {
+          final extTypeSymbols = await index.findSymbols(
+            const SymbolQuery(kind: SymbolKind.extensionType_),
+          );
+          expect(extTypeSymbols.map((s) => s.name), contains('SafeId'));
 
-        final idFieldSymbols = await index.findByName('id');
-        expect(
-          idFieldSymbols.any(
-            (s) => s.parentId?.canonicalValue.contains('SafeId') == true,
-          ),
-          isTrue,
-        );
-      } finally {
-        await index.close();
-      }
+          final idFieldSymbols = await index.findByName('id');
+          expect(
+            idFieldSymbols.any(
+              (s) => s.parentId?.canonicalValue.contains('SafeId') == true,
+            ),
+            isTrue,
+          );
+        } finally {
+          await index.close();
+        }
 
-      // 2. Modify file and reconcile
-      final file = File(p.join(rootPath, 'lib', 'models.dart'));
-      file.writeAsStringSync('''
+        // 2. Modify file and reconcile
+        final file = File(p.join(rootPath, 'lib', 'models.dart'));
+        file.writeAsStringSync('''
 abstract interface class GreeterInterface {
   String greet(String name);
 }
@@ -192,22 +195,22 @@ class Service implements GreeterInterface {
 }
 ''');
 
-      final editResult = await coordinator.index();
-      expect(editResult.isSuccess, isTrue);
-      expect(editResult.updatedFiles, contains('lib/models.dart'));
+        final editResult = await coordinator.index();
+        expect(editResult.isSuccess, isTrue);
+        expect(editResult.updatedFiles, contains('lib/models.dart'));
 
-      // Verify updated method exists in SQLite index
-      final updatedIndex = await coordinator.openIndex();
-      try {
-        final farewellSymbols = await updatedIndex.findByName('farewell');
-        expect(farewellSymbols, isNotEmpty);
-        expect(farewellSymbols.first.name, equals('farewell'));
-      } finally {
-        await updatedIndex.close();
-      }
+        // Verify updated method exists in SQLite index
+        final updatedIndex = await coordinator.openIndex();
+        try {
+          final farewellSymbols = await updatedIndex.findByName('farewell');
+          expect(farewellSymbols, isNotEmpty);
+          expect(farewellSymbols.first.name, equals('farewell'));
+        } finally {
+          await updatedIndex.close();
+        }
 
-      // 3. Second rapid modification to ensure persistent collection handles sequential edits cleanly
-      file.writeAsStringSync('''
+        // 3. Second rapid modification to ensure persistent collection handles sequential edits cleanly
+        file.writeAsStringSync('''
 abstract interface class GreeterInterface {
   String greet(String name);
 }
@@ -228,17 +231,18 @@ class Service implements GreeterInterface {
 }
 ''');
 
-      final secondEditResult = await coordinator.index();
-      expect(secondEditResult.isSuccess, isTrue);
-      expect(secondEditResult.updatedFiles, contains('lib/models.dart'));
+        final secondEditResult = await coordinator.index();
+        expect(secondEditResult.isSuccess, isTrue);
+        expect(secondEditResult.updatedFiles, contains('lib/models.dart'));
 
-      final thirdIndex = await coordinator.openIndex();
-      try {
-        final cheerSymbols = await thirdIndex.findByName('cheer');
-        expect(cheerSymbols, isNotEmpty);
-      } finally {
-        await thirdIndex.close();
-      }
-    });
+        final thirdIndex = await coordinator.openIndex();
+        try {
+          final cheerSymbols = await thirdIndex.findByName('cheer');
+          expect(cheerSymbols, isNotEmpty);
+        } finally {
+          await thirdIndex.close();
+        }
+      },
+    );
   });
 }

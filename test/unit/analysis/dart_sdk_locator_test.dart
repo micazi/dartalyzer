@@ -38,20 +38,24 @@ void main() {
   });
 
   group('DartSdkLocator', () {
-    test('isValidSdkDirectory recognizes libraries.json and allowed_experiments.json', () {
-      final sdk1 = _createFakeSdk(tempDir, 'sdk_lib');
-      final sdk2 = _createFakeSdk(
-        tempDir,
-        'sdk_exp',
-        useAllowedExperiments: true,
-      );
-      final invalid = Directory(p.join(tempDir.path, 'not_sdk'))..createSync();
+    test(
+      'isValidSdkDirectory recognizes libraries.json and allowed_experiments.json',
+      () {
+        final sdk1 = _createFakeSdk(tempDir, 'sdk_lib');
+        final sdk2 = _createFakeSdk(
+          tempDir,
+          'sdk_exp',
+          useAllowedExperiments: true,
+        );
+        final invalid = Directory(p.join(tempDir.path, 'not_sdk'))
+          ..createSync();
 
-      expect(DartSdkLocator.isValidSdkDirectory(sdk1), isTrue);
-      expect(DartSdkLocator.isValidSdkDirectory(sdk2), isTrue);
-      expect(DartSdkLocator.isValidSdkDirectory(invalid.path), isFalse);
-      expect(DartSdkLocator.isValidSdkDirectory(''), isFalse);
-    });
+        expect(DartSdkLocator.isValidSdkDirectory(sdk1), isTrue);
+        expect(DartSdkLocator.isValidSdkDirectory(sdk2), isTrue);
+        expect(DartSdkLocator.isValidSdkDirectory(invalid.path), isFalse);
+        expect(DartSdkLocator.isValidSdkDirectory(''), isFalse);
+      },
+    );
 
     test('prefers DART_SDK over FLUTTER_ROOT and PATH', () {
       final dartSdk = _createFakeSdk(tempDir, 'env_dart_sdk');
@@ -130,27 +134,30 @@ void main() {
       expect(fromPath, equals(pathSdk));
     });
 
-    test('requireSdkPath throws actionable CoordinatorException when no SDK exists', () {
-      expect(
-        () => DartSdkLocator.requireSdkPath(
-          projectRoot: tempDir.path,
-          environment: const {'PATH': '/nonexistent'},
-          resolvedExecutable: p.join(
-            tempDir.path,
-            'bundle',
-            'bin',
-            'dartalyzer',
+    test(
+      'requireSdkPath throws actionable CoordinatorException when no SDK exists',
+      () {
+        expect(
+          () => DartSdkLocator.requireSdkPath(
+            projectRoot: tempDir.path,
+            environment: const {'PATH': '/nonexistent'},
+            resolvedExecutable: p.join(
+              tempDir.path,
+              'bundle',
+              'bin',
+              'dartalyzer',
+            ),
+            includeSystemFallbacks: false,
           ),
-          includeSystemFallbacks: false,
-        ),
-        throwsA(
-          isA<CoordinatorException>().having(
-            (e) => e.message,
-            'message',
-            contains('DART_SDK'),
+          throwsA(
+            isA<CoordinatorException>().having(
+              (e) => e.message,
+              'message',
+              contains('DART_SDK'),
+            ),
           ),
-        ),
-      );
-    });
+        );
+      },
+    );
   });
 }

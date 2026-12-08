@@ -59,12 +59,15 @@ void main() {
       );
 
       final readme = File(p.join(tempDir.path, 'README.md')).readAsStringSync();
-      final analysisDoc = File(p.join(tempDir.path, 'analysis.md'))
-          .readAsStringSync();
-      final projectDoc = File(p.join(tempDir.path, 'project.md'))
-          .readAsStringSync();
-      final structureDoc = File(p.join(tempDir.path, 'structure.md'))
-          .readAsStringSync();
+      final analysisDoc = File(
+        p.join(tempDir.path, 'analysis.md'),
+      ).readAsStringSync();
+      final projectDoc = File(
+        p.join(tempDir.path, 'project.md'),
+      ).readAsStringSync();
+      final structureDoc = File(
+        p.join(tempDir.path, 'structure.md'),
+      ).readAsStringSync();
 
       expect(readme, contains('Pending analysis'));
       expect(
@@ -91,12 +94,15 @@ void main() {
         );
 
         expect(result.writtenFiles, hasLength(5));
-        final readme = File(p.join(targetDir.path, 'README.md'))
-            .readAsStringSync();
-        final analysisDoc = File(p.join(targetDir.path, 'analysis.md'))
-            .readAsStringSync();
-        final depsDoc = File(p.join(targetDir.path, 'dependencies.md'))
-            .readAsStringSync();
+        final readme = File(
+          p.join(targetDir.path, 'README.md'),
+        ).readAsStringSync();
+        final analysisDoc = File(
+          p.join(targetDir.path, 'analysis.md'),
+        ).readAsStringSync();
+        final depsDoc = File(
+          p.join(targetDir.path, 'dependencies.md'),
+        ).readAsStringSync();
 
         expect(readme, contains('Semantic Analysis'));
         expect(readme, isNot(contains('Pending analysis')));
@@ -128,34 +134,41 @@ void main() {
       },
     );
 
-    test('coordinator.writeDocumentation() writes exclusively to .dartalyzer/docs/', () async {
-      final coordinator = await DartalyzerCoordinator.open(
-        fixture('basic_dart_package'),
-      );
-      addTearDown(() => coordinator.close());
+    test(
+      'coordinator.writeDocumentation() writes exclusively to .dartalyzer/docs/',
+      () async {
+        final coordinator = await DartalyzerCoordinator.open(
+          fixture('basic_dart_package'),
+        );
+        addTearDown(() => coordinator.close());
 
-      final result = await coordinator.writeDocumentation();
-      expect(result.outputDirectory, endsWith(p.join('.dartalyzer', 'docs')));
-      expect(
-        Directory(p.join(coordinator.rootPath, '.dartalyzer', 'docs'))
-            .existsSync(),
-        isTrue,
-      );
-      expect(
-        Directory(p.join(coordinator.rootPath, '.dartalyzer', 'context'))
-            .existsSync(),
-        isFalse,
-      );
-      expect(
-        Directory(p.join(coordinator.rootPath, '.dartalyzer', 'analysis'))
-            .existsSync(),
-        isFalse,
-      );
-      expect(
-        Directory(p.join(coordinator.rootPath, '.dartalyzer', 'index'))
-            .existsSync(),
-        isFalse,
-      );
-    });
+        final result = await coordinator.writeDocumentation();
+        expect(result.outputDirectory, endsWith(p.join('.dartalyzer', 'docs')));
+        expect(
+          Directory(
+            p.join(coordinator.rootPath, '.dartalyzer', 'docs'),
+          ).existsSync(),
+          isTrue,
+        );
+        expect(
+          Directory(
+            p.join(coordinator.rootPath, '.dartalyzer', 'context'),
+          ).existsSync(),
+          isFalse,
+        );
+        expect(
+          Directory(
+            p.join(coordinator.rootPath, '.dartalyzer', 'analysis'),
+          ).existsSync(),
+          isFalse,
+        );
+        expect(
+          Directory(
+            p.join(coordinator.rootPath, '.dartalyzer', 'index'),
+          ).existsSync(),
+          isFalse,
+        );
+      },
+    );
   });
 }

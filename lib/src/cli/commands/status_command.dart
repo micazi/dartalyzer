@@ -11,7 +11,8 @@ import '../formatters/status_formatter.dart';
 DartedCommand createStatusCommand() {
   return DartedCommand(
     name: 'status',
-    helperDescription: 'Inspects operational and index health across configuration and persistent index.',
+    helperDescription:
+        'Inspects operational and index health across configuration and persistent index.',
     arguments: [CliContext.pathArgument()],
     flags: [DartedFlag.help, CliContext.jsonFlag(), CliContext.verboseFlag()],
     callback: (arguments, flags) async {

@@ -12,7 +12,8 @@ import '../cli_context.dart';
 DartedCommand createInitCommand() {
   return DartedCommand(
     name: 'init',
-    helperDescription: 'Initializes Dartalyzer configuration (.dartalyzer/config.json) and directory structure.',
+    helperDescription:
+        'Initializes Dartalyzer configuration (.dartalyzer/config.json) and directory structure.',
     arguments: [CliContext.pathArgument()],
     flags: [
       DartedFlag.help,

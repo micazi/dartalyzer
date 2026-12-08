@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:analyzer/dart/element/element.dart';
 import 'package:path/path.dart' as p;
 
@@ -15,8 +17,18 @@ final class SymbolIdResolver {
 
   /// Resolves an [Element] to a canonical [SymbolId].
   SymbolId? resolveElement(Element element) {
+    Element target = element.baseElement.nonSynthetic;
+    // Implicit default constructors and primary unnamed constructors are not
+    // emitted as separate `<Type>.new` symbols by SymbolVisitor.
+    if (target is ConstructorElement &&
+        (target.isOriginImplicitDefault ||
+            (target.isPrimary && target.name == 'new'))) {
+      target = target.enclosingElement;
+    }
+    if (!_isResolvableSymbolElement(target)) return null;
+
     // Determine package name and relative file path
-    final uri = element.firstFragment.libraryFragment?.source.uri;
+    final uri = target.firstFragment.libraryFragment?.source.uri;
     if (uri == null) return null;
 
     String pkg;
@@ -32,19 +44,33 @@ final class SymbolIdResolver {
       filePath = uri.path;
     } else if (uri.isScheme('file')) {
       final absolutePath = uri.toFilePath();
-      if (p.isWithin(projectRoot, absolutePath)) {
+      if (projectRoot.isNotEmpty && p.isWithin(projectRoot, absolutePath)) {
         pkg = projectName;
-        filePath = p.relative(absolutePath, from: projectRoot);
+        filePath = p
+            .relative(absolutePath, from: projectRoot)
+            .replaceAll(r'\', '/');
+      } else if (projectRoot.isNotEmpty) {
+        final resolvedRoot = _resolveDirSymlinkSafe(projectRoot);
+        final resolvedAbs = _resolveFileSymlinkSafe(absolutePath);
+        if (p.isWithin(resolvedRoot, resolvedAbs)) {
+          pkg = projectName;
+          filePath = p
+              .relative(resolvedAbs, from: resolvedRoot)
+              .replaceAll(r'\', '/');
+        } else {
+          pkg = 'external';
+          filePath = absolutePath.replaceAll(r'\', '/');
+        }
       } else {
         pkg = 'external';
-        filePath = absolutePath;
+        filePath = absolutePath.replaceAll(r'\', '/');
       }
     } else {
       pkg = uri.scheme;
       filePath = uri.path;
     }
 
-    final qualifiedName = _buildQualifiedName(element);
+    final qualifiedName = _buildQualifiedName(target);
     if (qualifiedName == null) return null;
 
     return SymbolId(
@@ -54,10 +80,43 @@ final class SymbolIdResolver {
     );
   }
 
+  static bool _isResolvableSymbolElement(Element element) {
+    return element is InterfaceElement ||
+        element is ExtensionElement ||
+        element is TypeAliasElement ||
+        element is TopLevelFunctionElement ||
+        element is TopLevelVariableElement ||
+        element is MethodElement ||
+        element is FieldElement ||
+        element is PropertyAccessorElement ||
+        element is ConstructorElement;
+  }
+
+  static String _resolveDirSymlinkSafe(String path) {
+    try {
+      return Directory(path).resolveSymbolicLinksSync();
+    } catch (_) {
+      return p.normalize(path);
+    }
+  }
+
+  static String _resolveFileSymlinkSafe(String path) {
+    try {
+      return File(path).resolveSymbolicLinksSync();
+    } catch (_) {
+      return p.normalize(path);
+    }
+  }
+
   /// Builds the qualified name (e.g. `ClassName.methodName`) for [element].
   String? _buildQualifiedName(Element element) {
-    final name = element.name;
+    var name = element.name;
     if (name == null || name.isEmpty) return null;
+
+    if (element is SetterElement && name.endsWith('=')) {
+      name = name.substring(0, name.length - 1);
+      if (name.isEmpty) return null;
+    }
 
     final enclosing = element.enclosingElement;
     if (enclosing is InterfaceElement) {
@@ -70,6 +129,7 @@ final class SymbolIdResolver {
       if (parentName != null && parentName.isNotEmpty) {
         return '$parentName.$name';
       }
+      return 'UnnamedExtension.$name';
     }
 
     return name;

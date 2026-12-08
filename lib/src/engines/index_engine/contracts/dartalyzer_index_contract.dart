@@ -119,6 +119,9 @@ abstract interface class DartalyzerIndex {
   /// Finds symbols with matching name.
   Future<List<DartalyzerSymbol>> findByName(String name);
 
+  /// Finds symbols matching a qualified name (e.g. `ClassName.memberName`).
+  Future<List<DartalyzerSymbol>> findByQualifiedName(String qualifiedName);
+
   /// Finds symbols of a specific kind.
   Future<List<DartalyzerSymbol>> findByKind(SymbolKind kind);
 
@@ -166,6 +169,22 @@ abstract interface class DartalyzerIndex {
   /// Finds callee symbols invoked by [callerId].
   Future<List<DartalyzerSymbol>> getCallees(
     SymbolId callerId, {
+    int limit = 100,
+    int offset = 0,
+  });
+
+  /// Finds declaration symbols that reference [targetId].
+  Future<List<DartalyzerSymbol>> getReferencers(
+    SymbolId targetId, {
+    Set<RelationshipKind>? kinds,
+    int limit = 100,
+    int offset = 0,
+  });
+
+  /// Finds discrete reference sites targeting [targetId].
+  Future<List<DartalyzerRelationship>> getReferences(
+    SymbolId targetId, {
+    Set<RelationshipKind>? kinds,
     int limit = 100,
     int offset = 0,
   });

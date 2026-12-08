@@ -75,15 +75,17 @@ dependencies:
           throwsA(isA<InvalidPubspec>()),
         );
 
-        File(p.join(tempDir.path, 'pubspec.yaml'))
-            .writeAsStringSync('::bad::yaml: [');
+        File(
+          p.join(tempDir.path, 'pubspec.yaml'),
+        ).writeAsStringSync('::bad::yaml: [');
         await expectLater(
           () => parseManifest(tempDir.path),
           throwsA(isA<InvalidPubspec>()),
         );
 
-        File(p.join(tempDir.path, 'pubspec.yaml'))
-            .writeAsStringSync('description: no name');
+        File(
+          p.join(tempDir.path, 'pubspec.yaml'),
+        ).writeAsStringSync('description: no name');
         await expectLater(
           () => parseManifest(tempDir.path),
           throwsA(isA<InvalidPubspec>()),

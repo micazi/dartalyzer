@@ -1,5 +1,6 @@
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
+import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/source/line_info.dart';
 
 import '../enums/relationship_kind_enum.dart';
@@ -8,8 +9,8 @@ import '../models/dart_relationship_model.dart';
 import '../models/source_span_model.dart';
 import '../models/symbol_id_model.dart';
 
-/// Visitor that walks executable bodies (functions, methods) to discover
-/// invocations (calls), instantiations, and semantic references between symbols.
+/// Visitor that walks executable bodies, initializers, types, and annotations
+/// to discover invocations (calls), instantiations, and semantic references.
 final class RelationshipVisitor extends RecursiveAstVisitor<void> {
   final String projectName;
   final String relativePath;
@@ -17,6 +18,7 @@ final class RelationshipVisitor extends RecursiveAstVisitor<void> {
   final SymbolIdResolver resolver;
 
   final List<DartalyzerRelationship> relationships = [];
+  final Set<AstNode> _handledNodes = Set<AstNode>.identity();
 
   SymbolId? _currentEnclosingSymbolId;
 
@@ -39,6 +41,103 @@ final class RelationshipVisitor extends RecursiveAstVisitor<void> {
       offset: offset,
       length: length,
     );
+  }
+
+  void _recordRelationship(
+    Element? element,
+    RelationshipKind kind,
+    int offset,
+    int length,
+    String verb,
+  ) {
+    final callerId = _currentEnclosingSymbolId;
+    if (callerId == null || element == null) return;
+
+    final targetId = resolver.resolveElement(element);
+    if (targetId == null || targetId == callerId) return;
+
+    relationships.add(
+      DartalyzerRelationship(
+        fromId: callerId,
+        toId: targetId,
+        kind: kind,
+        location: _createSpan(offset, length),
+        description:
+            '${callerId.qualifiedName} $verb ${targetId.qualifiedName}',
+      ),
+    );
+  }
+
+  SimpleIdentifier? _extractTargetIdentifier(Expression expr) {
+    if (expr is SimpleIdentifier) return expr;
+    if (expr is PrefixedIdentifier) return expr.identifier;
+    if (expr is PropertyAccess) return expr.propertyName;
+    return null;
+  }
+
+  void _recordCompoundAccess({
+    required Element? readElement,
+    required Element? writeElement,
+    required AstNode spanNode,
+  }) {
+    final callerId = _currentEnclosingSymbolId;
+    if (callerId == null) return;
+
+    final resolvedRead = readElement != null
+        ? resolver.resolveElement(readElement)
+        : null;
+    final resolvedWrite = writeElement != null
+        ? resolver.resolveElement(writeElement)
+        : null;
+
+    final readTarget = (resolvedRead != null && resolvedRead != callerId)
+        ? resolvedRead
+        : null;
+    final writeTarget = (resolvedWrite != null && resolvedWrite != callerId)
+        ? resolvedWrite
+        : null;
+
+    if (readTarget != null &&
+        writeTarget != null &&
+        readTarget == writeTarget) {
+      relationships.add(
+        DartalyzerRelationship(
+          fromId: callerId,
+          toId: readTarget,
+          kind: RelationshipKind.references_,
+          location: _createSpan(spanNode.offset, spanNode.length),
+          description:
+              '${callerId.qualifiedName} reads and writes ${readTarget.qualifiedName}',
+        ),
+      );
+      return;
+    }
+
+    if (readTarget != null) {
+      relationships.add(
+        DartalyzerRelationship(
+          fromId: callerId,
+          toId: readTarget,
+          kind: RelationshipKind.references_,
+          location: _createSpan(spanNode.offset, spanNode.length),
+          description:
+              '${callerId.qualifiedName} reads ${readTarget.qualifiedName}',
+        ),
+      );
+    }
+
+    if (writeTarget != null) {
+      relationships.add(
+        DartalyzerRelationship(
+          fromId: callerId,
+          toId: writeTarget,
+          kind: RelationshipKind.references_,
+          location: _createSpan(spanNode.offset, spanNode.length),
+          description:
+              '${callerId.qualifiedName} writes ${writeTarget.qualifiedName}',
+        ),
+      );
+    }
   }
 
   // ─── Scope Management ──────────────────────────────────────────────
@@ -87,6 +186,20 @@ final class RelationshipVisitor extends RecursiveAstVisitor<void> {
     final previous = _currentEnclosingSymbolId;
     _currentEnclosingSymbolId = enumId;
     super.visitEnumDeclaration(node);
+    _currentEnclosingSymbolId = previous;
+  }
+
+  @override
+  void visitEnumConstantDeclaration(EnumConstantDeclaration node) {
+    final parentId = _currentEnclosingSymbolId;
+    if (parentId == null) {
+      super.visitEnumConstantDeclaration(node);
+      return;
+    }
+
+    final previous = _currentEnclosingSymbolId;
+    _currentEnclosingSymbolId = parentId.child(node.name.lexeme);
+    super.visitEnumConstantDeclaration(node);
     _currentEnclosingSymbolId = previous;
   }
 
@@ -179,7 +292,34 @@ final class RelationshipVisitor extends RecursiveAstVisitor<void> {
   }
 
   @override
+  void visitFieldDeclaration(FieldDeclaration node) {
+    final parentId = _currentEnclosingSymbolId;
+    final variables = node.fields.variables;
+    if (parentId == null || variables.isEmpty) {
+      super.visitFieldDeclaration(node);
+      return;
+    }
+
+    final previous = _currentEnclosingSymbolId;
+    _currentEnclosingSymbolId = parentId.child(variables.first.name.lexeme);
+    node.metadata.accept(this);
+    node.fields.type?.accept(this);
+
+    for (final variable in variables) {
+      _currentEnclosingSymbolId = parentId.child(variable.name.lexeme);
+      variable.initializer?.accept(this);
+    }
+    _currentEnclosingSymbolId = previous;
+  }
+
+  @override
   void visitFunctionDeclaration(FunctionDeclaration node) {
+    // Nested local functions stay attributed to their enclosing indexed symbol.
+    if (node.parent is! CompilationUnit) {
+      super.visitFunctionDeclaration(node);
+      return;
+    }
+
     final funcName = node.name.lexeme;
     final funcId = SymbolId(
       packageName: projectName,
@@ -193,55 +333,353 @@ final class RelationshipVisitor extends RecursiveAstVisitor<void> {
     _currentEnclosingSymbolId = previous;
   }
 
+  @override
+  void visitTopLevelVariableDeclaration(TopLevelVariableDeclaration node) {
+    final variables = node.variables.variables;
+    if (variables.isEmpty) {
+      super.visitTopLevelVariableDeclaration(node);
+      return;
+    }
+
+    final previous = _currentEnclosingSymbolId;
+    _currentEnclosingSymbolId = SymbolId(
+      packageName: projectName,
+      filePath: relativePath,
+      qualifiedName: variables.first.name.lexeme,
+    );
+    node.metadata.accept(this);
+    node.variables.type?.accept(this);
+
+    for (final variable in variables) {
+      _currentEnclosingSymbolId = SymbolId(
+        packageName: projectName,
+        filePath: relativePath,
+        qualifiedName: variable.name.lexeme,
+      );
+      variable.initializer?.accept(this);
+    }
+    _currentEnclosingSymbolId = previous;
+  }
+
+  @override
+  void visitGenericTypeAlias(GenericTypeAlias node) {
+    final aliasId = SymbolId(
+      packageName: projectName,
+      filePath: relativePath,
+      qualifiedName: node.name.lexeme,
+    );
+
+    final previous = _currentEnclosingSymbolId;
+    _currentEnclosingSymbolId = aliasId;
+    super.visitGenericTypeAlias(node);
+    _currentEnclosingSymbolId = previous;
+  }
+
+  // ─── Directives & Comments (Skip Noise) ────────────────────────────
+
+  @override
+  void visitImportDirective(ImportDirective node) {}
+
+  @override
+  void visitExportDirective(ExportDirective node) {}
+
+  @override
+  void visitPartDirective(PartDirective node) {}
+
+  @override
+  void visitPartOfDirective(PartOfDirective node) {}
+
+  @override
+  void visitLibraryDirective(LibraryDirective node) {}
+
+  @override
+  void visitComment(Comment node) {}
+
   // ─── Invocations & References ──────────────────────────────────────
 
   @override
   void visitMethodInvocation(MethodInvocation node) {
-    final callerId = _currentEnclosingSymbolId;
-    if (callerId != null) {
-      final calleeElement = node.methodName.element;
-      if (calleeElement != null) {
-        final targetId = resolver.resolveElement(calleeElement);
-        if (targetId != null && targetId != callerId) {
-          relationships.add(
-            DartalyzerRelationship(
-              fromId: callerId,
-              toId: targetId,
-              kind: RelationshipKind.calls_,
-              location: _createSpan(node.offset, node.length),
-              description:
-                  '${callerId.qualifiedName} calls ${targetId.qualifiedName}',
-            ),
-          );
-        }
-      }
-    }
-
+    _handledNodes.add(node.methodName);
+    _recordRelationship(
+      node.methodName.element,
+      RelationshipKind.calls_,
+      node.offset,
+      node.length,
+      'calls',
+    );
     super.visitMethodInvocation(node);
   }
 
   @override
+  void visitFunctionExpressionInvocation(FunctionExpressionInvocation node) {
+    if (node.element != null) {
+      _recordRelationship(
+        node.element,
+        RelationshipKind.calls_,
+        node.offset,
+        node.length,
+        'calls',
+      );
+    }
+    super.visitFunctionExpressionInvocation(node);
+  }
+
+  @override
   void visitInstanceCreationExpression(InstanceCreationExpression node) {
-    final callerId = _currentEnclosingSymbolId;
-    if (callerId != null) {
-      final constructorElement = node.constructorName.element;
-      if (constructorElement != null) {
-        final targetId = resolver.resolveElement(constructorElement);
-        if (targetId != null) {
-          relationships.add(
-            DartalyzerRelationship(
-              fromId: callerId,
-              toId: targetId,
-              kind: RelationshipKind.instantiates_,
-              location: _createSpan(node.offset, node.length),
-              description:
-                  '${callerId.qualifiedName} instantiates ${targetId.qualifiedName}',
-            ),
-          );
-        }
+    _handledNodes.add(node.constructorName.type);
+    if (node.constructorName.name != null) {
+      _handledNodes.add(node.constructorName.name!);
+    }
+    _recordRelationship(
+      node.constructorName.element,
+      RelationshipKind.instantiates_,
+      node.offset,
+      node.length,
+      'instantiates',
+    );
+    super.visitInstanceCreationExpression(node);
+  }
+
+  @override
+  void visitConstructorReference(ConstructorReference node) {
+    _handledNodes.add(node.constructorName.type);
+    if (node.constructorName.name != null) {
+      _handledNodes.add(node.constructorName.name!);
+    }
+    _recordRelationship(
+      node.constructorName.element,
+      RelationshipKind.references_,
+      node.offset,
+      node.length,
+      'references',
+    );
+    super.visitConstructorReference(node);
+  }
+
+  @override
+  void visitSuperConstructorInvocation(SuperConstructorInvocation node) {
+    if (node.constructorName != null) {
+      _handledNodes.add(node.constructorName!);
+    }
+    _recordRelationship(
+      node.element,
+      RelationshipKind.calls_,
+      node.offset,
+      node.length,
+      'calls',
+    );
+    super.visitSuperConstructorInvocation(node);
+  }
+
+  @override
+  void visitRedirectingConstructorInvocation(
+    RedirectingConstructorInvocation node,
+  ) {
+    if (node.constructorName != null) {
+      _handledNodes.add(node.constructorName!);
+    }
+    _recordRelationship(
+      node.element,
+      RelationshipKind.calls_,
+      node.offset,
+      node.length,
+      'calls',
+    );
+    super.visitRedirectingConstructorInvocation(node);
+  }
+
+  @override
+  void visitDotShorthandInvocation(DotShorthandInvocation node) {
+    _handledNodes.add(node.memberName);
+    _recordRelationship(
+      node.memberName.element,
+      RelationshipKind.calls_,
+      node.offset,
+      node.length,
+      'calls',
+    );
+    super.visitDotShorthandInvocation(node);
+  }
+
+  @override
+  void visitDotShorthandConstructorInvocation(
+    DotShorthandConstructorInvocation node,
+  ) {
+    _handledNodes.add(node.constructorName);
+    _recordRelationship(
+      node.constructorName.element,
+      RelationshipKind.instantiates_,
+      node.offset,
+      node.length,
+      'instantiates',
+    );
+    super.visitDotShorthandConstructorInvocation(node);
+  }
+
+  @override
+  void visitConstructorFieldInitializer(ConstructorFieldInitializer node) {
+    _handledNodes.add(node.fieldName);
+    _recordRelationship(
+      node.fieldName.element,
+      RelationshipKind.references_,
+      node.fieldName.offset,
+      node.fieldName.length,
+      'initializes',
+    );
+    super.visitConstructorFieldInitializer(node);
+  }
+
+  @override
+  void visitFieldFormalParameter(FieldFormalParameter node) {
+    final paramEl = node.declaredFragment?.element;
+    if (paramEl is FieldFormalParameterElement && paramEl.field != null) {
+      _recordRelationship(
+        paramEl.field,
+        RelationshipKind.references_,
+        node.name.offset,
+        node.name.length,
+        'initializes',
+      );
+    }
+    super.visitFieldFormalParameter(node);
+  }
+
+  @override
+  void visitAssignmentExpression(AssignmentExpression node) {
+    final lhsId = _extractTargetIdentifier(node.leftHandSide);
+    if (lhsId != null) {
+      _handledNodes.add(lhsId);
+    }
+    _recordCompoundAccess(
+      readElement: node.readElement,
+      writeElement: node.writeElement,
+      spanNode: lhsId ?? node.leftHandSide,
+    );
+    super.visitAssignmentExpression(node);
+  }
+
+  @override
+  void visitPrefixExpression(PrefixExpression node) {
+    if (node.readElement != null || node.writeElement != null) {
+      final opId = _extractTargetIdentifier(node.operand);
+      if (opId != null) {
+        _handledNodes.add(opId);
       }
+      _recordCompoundAccess(
+        readElement: node.readElement,
+        writeElement: node.writeElement,
+        spanNode: opId ?? node,
+      );
+    }
+    super.visitPrefixExpression(node);
+  }
+
+  @override
+  void visitPostfixExpression(PostfixExpression node) {
+    if (node.readElement != null || node.writeElement != null) {
+      final opId = _extractTargetIdentifier(node.operand);
+      if (opId != null) {
+        _handledNodes.add(opId);
+      }
+      _recordCompoundAccess(
+        readElement: node.readElement,
+        writeElement: node.writeElement,
+        spanNode: opId ?? node,
+      );
+    }
+    super.visitPostfixExpression(node);
+  }
+
+  @override
+  void visitAnnotation(Annotation node) {
+    final nameNode = node.name;
+    _handledNodes.add(nameNode);
+    if (nameNode is PrefixedIdentifier) {
+      _handledNodes.add(nameNode.prefix);
+      _handledNodes.add(nameNode.identifier);
+    }
+    if (node.constructorName != null) {
+      _handledNodes.add(node.constructorName!);
+    }
+    _recordRelationship(
+      node.element,
+      RelationshipKind.annotatedWith_,
+      node.offset,
+      node.length,
+      'annotated with',
+    );
+    super.visitAnnotation(node);
+  }
+
+  @override
+  void visitNamedType(NamedType node) {
+    final parent = node.parent;
+    final isStructuralClause =
+        parent is ExtendsClause ||
+        parent is ImplementsClause ||
+        parent is WithClause ||
+        parent is MixinOnClause ||
+        parent is ConstructorName;
+
+    if (!_handledNodes.contains(node) && !isStructuralClause) {
+      _recordRelationship(
+        node.element,
+        RelationshipKind.references_,
+        node.offset,
+        node.length,
+        'references',
+      );
+    }
+    super.visitNamedType(node);
+  }
+
+  @override
+  void visitSimpleIdentifier(SimpleIdentifier node) {
+    if (_handledNodes.contains(node) || node.inDeclarationContext()) {
+      super.visitSimpleIdentifier(node);
+      return;
+    }
+    if (node.parent is ConstructorName ||
+        node.parent is ConstructorDeclaration) {
+      super.visitSimpleIdentifier(node);
+      return;
     }
 
-    super.visitInstanceCreationExpression(node);
+    _recordRelationship(
+      node.element,
+      RelationshipKind.references_,
+      node.offset,
+      node.length,
+      'references',
+    );
+    super.visitSimpleIdentifier(node);
+  }
+
+  @override
+  void visitPatternField(PatternField node) {
+    if (node.element != null) {
+      _recordRelationship(
+        node.element,
+        RelationshipKind.references_,
+        node.offset,
+        node.length,
+        'references',
+      );
+    }
+    super.visitPatternField(node);
+  }
+
+  @override
+  void visitAssignedVariablePattern(AssignedVariablePattern node) {
+    if (node.element != null) {
+      _recordRelationship(
+        node.element,
+        RelationshipKind.references_,
+        node.offset,
+        node.length,
+        'writes',
+      );
+    }
+    super.visitAssignedVariablePattern(node);
   }
 }

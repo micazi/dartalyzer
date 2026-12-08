@@ -132,11 +132,14 @@ final class DartalyzerAnalysisEngine {
     // Sort symbols deterministically by canonical ID
     allSymbols.sort((a, b) => a.id.compareTo(b.id));
 
-    // Deduplicate and sort relationships
+    // Deduplicate by discrete relationship occurrence (preserving distinct call/reference sites)
     final relationshipSet = <String>{};
     final uniqueRelationships = <DartalyzerRelationship>[];
     for (final r in allRelationships) {
-      final key = '${r.fromId} -> ${r.kind.label} -> ${r.toId}';
+      final loc = r.location;
+      final key =
+          '${r.fromId}|${r.kind.label}|${r.toId}|'
+          '${loc?.filePath ?? ''}|${loc?.offset ?? -1}|${loc?.length ?? -1}';
       if (relationshipSet.add(key)) {
         uniqueRelationships.add(r);
       }
@@ -144,7 +147,19 @@ final class DartalyzerAnalysisEngine {
     uniqueRelationships.sort((a, b) {
       final fromCmp = a.fromId.compareTo(b.fromId);
       if (fromCmp != 0) return fromCmp;
-      return a.toId.compareTo(b.toId);
+      final toCmp = a.toId.compareTo(b.toId);
+      if (toCmp != 0) return toCmp;
+      final kindCmp = a.kind.label.compareTo(b.kind.label);
+      if (kindCmp != 0) return kindCmp;
+      final fileCmp = (a.location?.filePath ?? '').compareTo(
+        b.location?.filePath ?? '',
+      );
+      if (fileCmp != 0) return fileCmp;
+      final offsetCmp = (a.location?.offset ?? 0).compareTo(
+        b.location?.offset ?? 0,
+      );
+      if (offsetCmp != 0) return offsetCmp;
+      return (a.location?.length ?? 0).compareTo(b.location?.length ?? 0);
     });
 
     // Sort diagnostics deterministically by file and line

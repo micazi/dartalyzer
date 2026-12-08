@@ -46,24 +46,26 @@ class CustomerSignupPage {
       } catch (_) {}
     });
 
-    test('Issue 1: buildIndex() detects stale analysis and refreshes before indexing', () async {
-      final coordinator = await DartalyzerCoordinator.initialize(rootPath);
-      addTearDown(() => coordinator.close());
+    test(
+      'Issue 1: buildIndex() detects stale analysis and refreshes before indexing',
+      () async {
+        final coordinator = await DartalyzerCoordinator.initialize(rootPath);
+        addTearDown(() => coordinator.close());
 
-      // Initial analysis and build
-      await coordinator.analyze();
-      final res1 = await coordinator.buildIndex();
-      expect(res1, isNotNull);
+        // Initial analysis and build
+        await coordinator.analyze();
+        final res1 = await coordinator.buildIndex();
+        expect(res1, isNotNull);
 
-      final index1 = await coordinator.openIndex();
-      final symbols1 = await index1.findSymbols(
-        const SymbolQuery(name: 'CustomerSignupPage'),
-      );
-      expect(symbols1, hasLength(1));
-      await index1.close();
+        final index1 = await coordinator.openIndex();
+        final symbols1 = await index1.findSymbols(
+          const SymbolQuery(name: 'CustomerSignupPage'),
+        );
+        expect(symbols1, hasLength(1));
+        await index1.close();
 
-      // Modify sample file on disk without calling coordinator.analyze()
-      sampleFile.writeAsStringSync('''
+        // Modify sample file on disk without calling coordinator.analyze()
+        sampleFile.writeAsStringSync('''
 class CustomerSignupPage {
   void registerCustomer() {}
 }
@@ -71,17 +73,18 @@ class CustomerSignupPage {
 class NewEntityService {}
 ''');
 
-      // buildIndex() must notice source file hash mismatch and re-analyze
-      final res2 = await coordinator.buildIndex();
-      expect(res2, isNotNull);
+        // buildIndex() must notice source file hash mismatch and re-analyze
+        final res2 = await coordinator.buildIndex();
+        expect(res2, isNotNull);
 
-      final index2 = await coordinator.openIndex();
-      final newSymbols = await index2.findSymbols(
-        const SymbolQuery(name: 'NewEntityService'),
-      );
-      expect(newSymbols, hasLength(1));
-      await index2.close();
-    });
+        final index2 = await coordinator.openIndex();
+        final newSymbols = await index2.findSymbols(
+          const SymbolQuery(name: 'NewEntityService'),
+        );
+        expect(newSymbols, hasLength(1));
+        await index2.close();
+      },
+    );
 
     test(
       'Issue 2: refresh() marks analysis stale when reanalysis fails',
@@ -101,136 +104,158 @@ class NewEntityService {}
       },
     );
 
-    test('Issue 3: Repeated reconcile() reuses queue and does not leak index handles', () async {
-      final coordinator = await DartalyzerCoordinator.initialize(rootPath);
-      addTearDown(() => coordinator.close());
+    test(
+      'Issue 3: Repeated reconcile() reuses queue and does not leak index handles',
+      () async {
+        final coordinator = await DartalyzerCoordinator.initialize(rootPath);
+        addTearDown(() => coordinator.close());
 
-      await coordinator.buildIndex();
+        await coordinator.buildIndex();
 
-      // Run multiple reconciliations in sequence
-      final rec1 = await coordinator.reconcile();
-      expect(rec1.isSuccess, isTrue);
+        // Run multiple reconciliations in sequence
+        final rec1 = await coordinator.reconcile();
+        expect(rec1.isSuccess, isTrue);
 
-      final rec2 = await coordinator.reconcile();
-      expect(rec2.isSuccess, isTrue);
+        final rec2 = await coordinator.reconcile();
+        expect(rec2.isSuccess, isTrue);
 
-      final rec3 = await coordinator.reconcile();
-      expect(rec3.isSuccess, isTrue);
+        final rec3 = await coordinator.reconcile();
+        expect(rec3.isSuccess, isTrue);
 
-      // Verify index is still queryable and not locked
-      final index = await coordinator.openIndex();
-      final stats = await index.getStatistics();
-      expect(stats.symbolCount, greaterThan(0));
-      await index.close();
-    });
+        // Verify index is still queryable and not locked
+        final index = await coordinator.openIndex();
+        final stats = await index.getStatistics();
+        expect(stats.symbolCount, greaterThan(0));
+        await index.close();
+      },
+    );
 
-    test('Issue 4: clean() safely acquires writer lock and rejects operations while cleaning', () async {
-      final coordinator = await DartalyzerCoordinator.initialize(rootPath);
-      addTearDown(() => coordinator.close());
+    test(
+      'Issue 4: clean() safely acquires writer lock and rejects operations while cleaning',
+      () async {
+        final coordinator = await DartalyzerCoordinator.initialize(rootPath);
+        addTearDown(() => coordinator.close());
 
-      await coordinator.buildIndex();
-      final dbFile = File(
-        p.join(rootPath, '.dart_tool', 'dartalyzer', 'index.db'),
-      );
-      expect(dbFile.existsSync(), isTrue);
+        await coordinator.buildIndex();
+        final dbFile = File(
+          p.join(rootPath, '.dart_tool', 'dartalyzer', 'index.db'),
+        );
+        expect(dbFile.existsSync(), isTrue);
 
-      // Clean index
-      await coordinator.clean();
-      expect(dbFile.existsSync(), isFalse);
+        // Clean index
+        await coordinator.clean();
+        expect(dbFile.existsSync(), isFalse);
 
-      // Subsequent openIndex() throws IndexNotFoundException
-      expect(
-        () => coordinator.openIndex(),
-        throwsA(isA<IndexNotFoundException>()),
-      );
-    });
+        // Subsequent openIndex() throws IndexNotFoundException
+        expect(
+          () => coordinator.openIndex(),
+          throwsA(isA<IndexNotFoundException>()),
+        );
+      },
+    );
 
-    test('Issue 5: searchLexical throws IndexQueryException on malformed syntax and supports CamelCase matching', () async {
-      final coordinator = await DartalyzerCoordinator.initialize(rootPath);
-      addTearDown(() => coordinator.close());
+    test(
+      'Issue 5: searchLexical throws IndexQueryException on malformed syntax and supports CamelCase matching',
+      () async {
+        final coordinator = await DartalyzerCoordinator.initialize(rootPath);
+        addTearDown(() => coordinator.close());
 
-      await coordinator.buildIndex();
-      final index = await coordinator.openIndex();
-      addTearDown(() => index.close());
+        await coordinator.buildIndex();
+        final index = await coordinator.openIndex();
+        addTearDown(() => index.close());
 
-      // CamelCase multi-word search: 'Customer' and 'Signup' matching CustomerSignupPage
-      final results = await index.searchLexical('Customer Signup');
-      expect(results.any((s) => s.symbol.name == 'CustomerSignupPage'), isTrue);
+        // CamelCase multi-word search: 'Customer' and 'Signup' matching CustomerSignupPage
+        final results = await index.searchLexical('Customer Signup');
+        expect(
+          results.any((s) => s.symbol.name == 'CustomerSignupPage'),
+          isTrue,
+        );
 
-      // Single word split search
-      final signupResults = await index.searchLexical('Signup');
-      expect(
-        signupResults.any((s) => s.symbol.name == 'CustomerSignupPage'),
-        isTrue,
-      );
+        // Single word split search
+        final signupResults = await index.searchLexical('Signup');
+        expect(
+          signupResults.any((s) => s.symbol.name == 'CustomerSignupPage'),
+          isTrue,
+        );
 
-      // Database failure should not swallow error; throws IndexQueryException
-      final faultyDb = sqlite3.open(
-        p.join(rootPath, '.dart_tool', 'dartalyzer', 'index.db'),
-      );
-      faultyDb.execute('DROP TABLE symbols_fts');
-      faultyDb.close();
+        // Database failure should not swallow error; throws IndexQueryException
+        final faultyDb = sqlite3.open(
+          p.join(rootPath, '.dart_tool', 'dartalyzer', 'index.db'),
+        );
+        faultyDb.execute('DROP TABLE symbols_fts');
+        faultyDb.close();
 
-      expect(
-        () => index.searchLexical('Customer'),
-        throwsA(isA<IndexQueryException>()),
-      );
-    });
+        expect(
+          () => index.searchLexical('Customer'),
+          throwsA(isA<IndexQueryException>()),
+        );
+      },
+    );
 
-    test('Issue 6: initialize() respects existing config when overwriteConfig == false; initConfig() updates policy', () async {
-      final configDir = Directory(p.join(rootPath, '.dartalyzer'))
-        ..createSync();
-      final configFile = File(p.join(configDir.path, 'config.json'));
-      configFile.writeAsStringSync(
-        jsonEncode({
-          'includeGenerated': true,
-          'excludeDirectories': <String>[],
-        }),
-      );
+    test(
+      'Issue 6: initialize() respects existing config when overwriteConfig == false; initConfig() updates policy',
+      () async {
+        final configDir = Directory(p.join(rootPath, '.dartalyzer'))
+          ..createSync();
+        final configFile = File(p.join(configDir.path, 'config.json'));
+        configFile.writeAsStringSync(
+          jsonEncode({
+            'includeGenerated': true,
+            'excludeDirectories': <String>[],
+          }),
+        );
 
-      // initialize without overwrite
-      final coordinator = await DartalyzerCoordinator.initialize(
-        rootPath,
-        overwriteConfig: false,
-      );
-      addTearDown(() => coordinator.close());
+        // initialize without overwrite
+        final coordinator = await DartalyzerCoordinator.initialize(
+          rootPath,
+          overwriteConfig: false,
+        );
+        addTearDown(() => coordinator.close());
 
-      final updatedConfig =
-          jsonDecode(configFile.readAsStringSync()) as Map<String, dynamic>;
-      expect(updatedConfig['includeGenerated'], isTrue);
+        final updatedConfig =
+            jsonDecode(configFile.readAsStringSync()) as Map<String, dynamic>;
+        expect(updatedConfig['includeGenerated'], isTrue);
 
-      // initConfig with new exclude patterns updates active policy
-      await coordinator.initConfig(
-        config: const DartalyzerConfig(excludeDirectories: ['ignored']),
-        overwrite: true,
-      );
+        // initConfig with new exclude patterns updates active policy
+        await coordinator.initConfig(
+          config: const DartalyzerConfig(excludeDirectories: ['ignored']),
+          overwrite: true,
+        );
 
-      final ignoredDir = Directory(p.join(rootPath, 'lib', 'ignored'))
-        ..createSync();
-      File(p.join(ignoredDir.path, 'ignored_file.dart'))
-          .writeAsStringSync('class IgnoredClass {}');
+        final ignoredDir = Directory(p.join(rootPath, 'lib', 'ignored'))
+          ..createSync();
+        File(
+          p.join(ignoredDir.path, 'ignored_file.dart'),
+        ).writeAsStringSync('class IgnoredClass {}');
 
-      await coordinator.refresh();
-      final sourceFiles = coordinator.projectSnapshot.sourceFiles
-          .map((f) => f.relativePath)
-          .toList();
-      expect(sourceFiles.any((p) => p.contains('ignored_file.dart')), isFalse);
-    });
+        await coordinator.refresh();
+        final sourceFiles = coordinator.projectSnapshot.sourceFiles
+            .map((f) => f.relativePath)
+            .toList();
+        expect(
+          sourceFiles.any((p) => p.contains('ignored_file.dart')),
+          isFalse,
+        );
+      },
+    );
 
-    test('Issue 7: writeDocumentation() re-analyzes when analysis snapshot is missing', () async {
-      final coordinator = await DartalyzerCoordinator.initialize(rootPath);
-      addTearDown(() => coordinator.close());
+    test(
+      'Issue 7: writeDocumentation() re-analyzes when analysis snapshot is missing',
+      () async {
+        final coordinator = await DartalyzerCoordinator.initialize(rootPath);
+        addTearDown(() => coordinator.close());
 
-      // writeDocumentation without prior manual coordinator.analyze() call
-      final docResult = await coordinator.writeDocumentation(
-        outputDirectory: 'doc',
-      );
-      expect(docResult.writtenFiles, isNotEmpty);
-      final docFile = File(
-        p.join(docResult.outputDirectory, docResult.writtenFiles.first),
-      );
-      expect(docFile.existsSync(), isTrue);
-    });
+        // writeDocumentation without prior manual coordinator.analyze() call
+        final docResult = await coordinator.writeDocumentation(
+          outputDirectory: 'doc',
+        );
+        expect(docResult.writtenFiles, isNotEmpty);
+        final docFile = File(
+          p.join(docResult.outputDirectory, docResult.writtenFiles.first),
+        );
+        expect(docFile.existsSync(), isTrue);
+      },
+    );
 
     test(
       'Issue 8: Typed getStatistics() contract returns database statistics',
@@ -254,37 +279,41 @@ class NewEntityService {}
       },
     );
 
-    test('Inspection 1 & 2: relationships store endLine/endColumn; resolved packages store isDirect', () async {
-      final coordinator = await DartalyzerCoordinator.initialize(rootPath);
-      addTearDown(() => coordinator.close());
+    test(
+      'Inspection 1 & 2: relationships store endLine/endColumn; resolved packages store isDirect',
+      () async {
+        final coordinator = await DartalyzerCoordinator.initialize(rootPath);
+        addTearDown(() => coordinator.close());
 
-      await coordinator.buildIndex();
-      final index = await coordinator.openIndex();
-      addTearDown(() => index.close());
+        await coordinator.buildIndex();
+        final index = await coordinator.openIndex();
+        addTearDown(() => index.close());
 
-      // Check raw database schema
-      final db = sqlite3.open(
-        p.join(rootPath, '.dart_tool', 'dartalyzer', 'index.db'),
-      );
-      addTearDown(() => db.close());
+        // Check raw database schema
+        final db = sqlite3.open(
+          p.join(rootPath, '.dart_tool', 'dartalyzer', 'index.db'),
+        );
+        addTearDown(() => db.close());
 
-      final relColumns = db.select("PRAGMA table_info('relationships')");
-      final colNames = relColumns.map((c) => c['name'] as String).toList();
-      expect(colNames, contains('end_line'));
-      expect(colNames, contains('end_column'));
+        final relColumns = db.select("PRAGMA table_info('relationships')");
+        final colNames = relColumns.map((c) => c['name'] as String).toList();
+        expect(colNames, contains('end_line'));
+        expect(colNames, contains('end_column'));
 
-      final pkgColumns = db.select("PRAGMA table_info('resolved_packages')");
-      final pkgColNames = pkgColumns.map((c) => c['name'] as String).toList();
-      expect(pkgColNames, contains('is_direct'));
-      expect(pkgColNames, contains('source'));
-      expect(pkgColNames, contains('description'));
-    });
+        final pkgColumns = db.select("PRAGMA table_info('resolved_packages')");
+        final pkgColNames = pkgColumns.map((c) => c['name'] as String).toList();
+        expect(pkgColNames, contains('is_direct'));
+        expect(pkgColNames, contains('source'));
+        expect(pkgColNames, contains('description'));
+      },
+    );
 
     test(
       'Regression: incremental reconcile preserves external/SDK relationships',
       () async {
-        File(p.join(rootPath, 'lib', 'comparable_model.dart'))
-            .writeAsStringSync('''
+        File(
+          p.join(rootPath, 'lib', 'comparable_model.dart'),
+        ).writeAsStringSync('''
 class ItemKey implements Comparable<ItemKey> {
   final int value;
   const ItemKey(this.value);
@@ -362,78 +391,84 @@ class CustomHandler extends BaseHandler {
       },
     );
 
-    test('Regression: reconcile respects excludeDirectories and includeGenerated config', () async {
-      final ignoredDir = Directory(p.join(rootPath, 'lib', 'ignored'))
-        ..createSync();
-      final ignoredFile = File(p.join(ignoredDir.path, 'skip.dart'))
-        ..writeAsStringSync('class ShouldBeExcluded {}\n');
-      final genFile = File(p.join(rootPath, 'lib', 'generated.g.dart'))
-        ..writeAsStringSync('class GeneratedEntity {}\n');
+    test(
+      'Regression: reconcile respects excludeDirectories and includeGenerated config',
+      () async {
+        final ignoredDir = Directory(p.join(rootPath, 'lib', 'ignored'))
+          ..createSync();
+        final ignoredFile = File(p.join(ignoredDir.path, 'skip.dart'))
+          ..writeAsStringSync('class ShouldBeExcluded {}\n');
+        final genFile = File(p.join(rootPath, 'lib', 'generated.g.dart'))
+          ..writeAsStringSync('class GeneratedEntity {}\n');
 
-      final coordinator = await DartalyzerCoordinator.initialize(
-        rootPath,
-        config: const DartalyzerConfig(
-          includeGenerated: true,
-          excludeDirectories: ['ignored'],
-        ),
-        overwriteConfig: true,
-      );
-      addTearDown(() => coordinator.close());
+        final coordinator = await DartalyzerCoordinator.initialize(
+          rootPath,
+          config: const DartalyzerConfig(
+            includeGenerated: true,
+            excludeDirectories: ['ignored'],
+          ),
+          overwriteConfig: true,
+        );
+        addTearDown(() => coordinator.close());
 
-      await coordinator.buildIndex(includeGenerated: true);
+        await coordinator.buildIndex(includeGenerated: true);
 
-      // Modify both files and reconcile
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-      ignoredFile.writeAsStringSync('class ShouldBeExcludedV2 {}\n');
-      genFile.writeAsStringSync('class GeneratedEntityV2 {}\n');
+        // Modify both files and reconcile
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        ignoredFile.writeAsStringSync('class ShouldBeExcludedV2 {}\n');
+        genFile.writeAsStringSync('class GeneratedEntityV2 {}\n');
 
-      final recon = await coordinator.reconcile();
-      expect(recon.isSuccess, isTrue);
+        final recon = await coordinator.reconcile();
+        expect(recon.isSuccess, isTrue);
 
-      final index = await coordinator.openIndex();
-      addTearDown(() => index.close());
+        final index = await coordinator.openIndex();
+        addTearDown(() => index.close());
 
-      expect(await index.findByName('ShouldBeExcludedV2'), isEmpty);
-      expect(await index.findByName('GeneratedEntityV2'), isNotEmpty);
-    });
+        expect(await index.findByName('ShouldBeExcludedV2'), isEmpty);
+        expect(await index.findByName('GeneratedEntityV2'), isNotEmpty);
+      },
+    );
 
-    test('Regression: index(includeGenerated: true) preserves option across writeDocumentation and reconcile', () async {
-      final genFile = File(p.join(rootPath, 'lib', 'generated.g.dart'))
-        ..writeAsStringSync('class GeneratedDocEntity {}\n');
+    test(
+      'Regression: index(includeGenerated: true) preserves option across writeDocumentation and reconcile',
+      () async {
+        final genFile = File(p.join(rootPath, 'lib', 'generated.g.dart'))
+          ..writeAsStringSync('class GeneratedDocEntity {}\n');
 
-      final coordinator = await DartalyzerCoordinator.initialize(
-        rootPath,
-        config: const DartalyzerConfig(
-          includeGenerated: false,
-          generateDocumentation: true,
-        ),
-        overwriteConfig: true,
-      );
-      addTearDown(() => coordinator.close());
+        final coordinator = await DartalyzerCoordinator.initialize(
+          rootPath,
+          config: const DartalyzerConfig(
+            includeGenerated: false,
+            generateDocumentation: true,
+          ),
+          overwriteConfig: true,
+        );
+        addTearDown(() => coordinator.close());
 
-      await coordinator.index(includeGenerated: false);
+        await coordinator.index(includeGenerated: false);
 
-      // Modify generated file and run incremental index with includeGenerated: true
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-      genFile.writeAsStringSync('class GeneratedDocEntityV2 {}\n');
+        // Modify generated file and run incremental index with includeGenerated: true
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        genFile.writeAsStringSync('class GeneratedDocEntityV2 {}\n');
 
-      final res = await coordinator.index(includeGenerated: true);
-      expect(res.isSuccess, isTrue);
+        final res = await coordinator.index(includeGenerated: true);
+        expect(res.isSuccess, isTrue);
 
-      // Documentation must reflect the generated entity and subsequent reconcile must keep includeGenerated: true
-      final analysisDoc = File(
-        p.join(rootPath, '.dartalyzer', 'docs', 'analysis.md'),
-      ).readAsStringSync();
-      expect(analysisDoc, contains('GeneratedDocEntityV2'));
+        // Documentation must reflect the generated entity and subsequent reconcile must keep includeGenerated: true
+        final analysisDoc = File(
+          p.join(rootPath, '.dartalyzer', 'docs', 'analysis.md'),
+        ).readAsStringSync();
+        expect(analysisDoc, contains('GeneratedDocEntityV2'));
 
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-      genFile.writeAsStringSync('class GeneratedDocEntityV3 {}\n');
-      final recon = await coordinator.reconcile();
-      expect(recon.isSuccess, isTrue);
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        genFile.writeAsStringSync('class GeneratedDocEntityV3 {}\n');
+        final recon = await coordinator.reconcile();
+        expect(recon.isSuccess, isTrue);
 
-      final index = await coordinator.openIndex();
-      addTearDown(() => index.close());
-      expect(await index.findByName('GeneratedDocEntityV3'), isNotEmpty);
-    });
+        final index = await coordinator.openIndex();
+        addTearDown(() => index.close());
+        expect(await index.findByName('GeneratedDocEntityV3'), isNotEmpty);
+      },
+    );
   });
 }

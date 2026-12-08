@@ -192,32 +192,35 @@ class DataService {
       },
     );
 
-    test('failure resilience: failed update retains prior records and marks stale/failed', () async {
-      final index = await coordinator.openIndex();
-      final metaBefore = index.metadata;
+    test(
+      'failure resilience: failed update retains prior records and marks stale/failed',
+      () async {
+        final index = await coordinator.openIndex();
+        final metaBefore = index.metadata;
 
-      // Simulate a failure during metadata update
-      final failedMeta = metaBefore.copyWith(
-        freshness: Freshness.stale,
-        status: ProcessingStatus.failed,
-        operationalErrors: ['Simulated analysis exception'],
-      );
-      await index.updateMetadata(failedMeta);
+        // Simulate a failure during metadata update
+        final failedMeta = metaBefore.copyWith(
+          freshness: Freshness.stale,
+          status: ProcessingStatus.failed,
+          operationalErrors: ['Simulated analysis exception'],
+        );
+        await index.updateMetadata(failedMeta);
 
-      final metaAfter = index.metadata;
-      expect(metaAfter.freshness, equals(Freshness.stale));
-      expect(metaAfter.status, equals(ProcessingStatus.failed));
-      expect(
-        metaAfter.operationalErrors,
-        contains('Simulated analysis exception'),
-      );
+        final metaAfter = index.metadata;
+        expect(metaAfter.freshness, equals(Freshness.stale));
+        expect(metaAfter.status, equals(ProcessingStatus.failed));
+        expect(
+          metaAfter.operationalErrors,
+          contains('Simulated analysis exception'),
+        );
 
-      // Crucial: previous symbols remain queryable
-      final symbols = await index.findSymbols(
-        const SymbolQuery(name: 'DataService'),
-      );
-      expect(symbols, isNotEmpty);
-    });
+        // Crucial: previous symbols remain queryable
+        final symbols = await index.findSymbols(
+          const SymbolQuery(name: 'DataService'),
+        );
+        expect(symbols, isNotEmpty);
+      },
+    );
 
     test(
       'single-writer serialization: overlapping requests coalesce safely',

@@ -117,8 +117,9 @@ Future<void> main(List<String> args) async {
         }
       }
       if (baselineText.isEmpty && callers.isNotEmpty) {
-        baselineText = File(p.join(resolvedPath, target.relativePath))
-            .readAsStringSync();
+        baselineText = File(
+          p.join(resolvedPath, target.relativePath),
+        ).readAsStringSync();
       }
       final baselineTokens = estimateTokens(baselineText);
 

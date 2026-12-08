@@ -370,54 +370,57 @@ void main() {
       },
     );
 
-    test('external close() drains in-flight tool, completes serve() while input is open, and calls onClose once', () async {
-      final rig = _MemoryTestRig();
-      final slowTool = _SlowTool();
-      var closeCalls = 0;
+    test(
+      'external close() drains in-flight tool, completes serve() while input is open, and calls onClose once',
+      () async {
+        final rig = _MemoryTestRig();
+        final slowTool = _SlowTool();
+        var closeCalls = 0;
 
-      final server = DartalyzerMcpServer(
-        transport: rig.transport,
-        tools: [slowTool],
-        onClose: () async {
-          closeCalls++;
-        },
-      );
+        final server = DartalyzerMcpServer(
+          transport: rig.transport,
+          tools: [slowTool],
+          onClose: () async {
+            closeCalls++;
+          },
+        );
 
-      final serveFuture = server.serve();
+        final serveFuture = server.serve();
 
-      rig.sendLine({
-        'jsonrpc': '2.0',
-        'id': 1,
-        'method': 'initialize',
-        'params': {'protocolVersion': '2025-03-26'},
-      });
-      rig.sendLine({
-        'jsonrpc': '2.0',
-        'id': 2,
-        'method': 'tools/call',
-        'params': {'name': 'slow_tool'},
-      });
+        rig.sendLine({
+          'jsonrpc': '2.0',
+          'id': 1,
+          'method': 'initialize',
+          'params': {'protocolVersion': '2025-03-26'},
+        });
+        rig.sendLine({
+          'jsonrpc': '2.0',
+          'id': 2,
+          'method': 'tools/call',
+          'params': {'name': 'slow_tool'},
+        });
 
-      await slowTool.started.future;
+        await slowTool.started.future;
 
-      // Call close() twice concurrently while input stream stays open
-      final closeFuture1 = server.close();
-      final closeFuture2 = server.close();
+        // Call close() twice concurrently while input stream stays open
+        final closeFuture1 = server.close();
+        final closeFuture2 = server.close();
 
-      slowTool.finish.complete();
+        slowTool.finish.complete();
 
-      await Future.wait([serveFuture, closeFuture1, closeFuture2]);
+        await Future.wait([serveFuture, closeFuture1, closeFuture2]);
 
-      expect(server.state, equals(McpServerState.closed));
-      expect(closeCalls, equals(1));
+        expect(server.state, equals(McpServerState.closed));
+        expect(closeCalls, equals(1));
 
-      final responses = rig.readResponses();
-      expect(responses, hasLength(2));
-      expect(responses[1]['id'], equals(2));
-      expect(
-        jsonDecode(responses[1]['result']['content'][0]['text'] as String),
-        equals({'done': true}),
-      );
-    });
+        final responses = rig.readResponses();
+        expect(responses, hasLength(2));
+        expect(responses[1]['id'], equals(2));
+        expect(
+          jsonDecode(responses[1]['result']['content'][0]['text'] as String),
+          equals({'done': true}),
+        );
+      },
+    );
   });
 }

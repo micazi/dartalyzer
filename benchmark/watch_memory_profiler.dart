@@ -127,8 +127,9 @@ Future<void> main(List<String> args) async {
       _median(postWarmup.take(firstWindowCount).toList()).toStringAsFixed(2),
     );
     final finalRssMb = double.parse(
-      _median(postWarmup.skip(postWarmup.length - lastWindowCount).toList())
-          .toStringAsFixed(2),
+      _median(
+        postWarmup.skip(postWarmup.length - lastWindowCount).toList(),
+      ).toStringAsFixed(2),
     );
     final peakRssMb = _bytesToMb(ProcessInfo.maxRss);
     final postWarmupDeltaMb = double.parse(

@@ -85,6 +85,13 @@ abstract final class QueryHelper {
       return [SymbolId.raw(trimmed)];
     }
 
+    if (trimmed.contains('.')) {
+      final byQualified = await index.findByQualifiedName(trimmed);
+      if (byQualified.isNotEmpty) {
+        return byQualified.map((s) => s.id).toList();
+      }
+    }
+
     final byName = await index.findByName(trimmed);
     if (byName.isNotEmpty) {
       return byName.map((s) => s.id).toList();
@@ -113,6 +120,13 @@ abstract final class QueryHelper {
           return [direct];
         }
       } catch (_) {}
+    }
+
+    if (trimmed.contains('.')) {
+      final byQualified = await index.findByQualifiedName(trimmed);
+      if (byQualified.isNotEmpty) {
+        return byQualified;
+      }
     }
 
     final byName = await index.findByName(trimmed);

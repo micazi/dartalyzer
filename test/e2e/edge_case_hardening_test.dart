@@ -65,52 +65,57 @@ Future<void> main(List<String> args) async {
 
 void main() {
   group('Phase 9.1 — Edge-Case Hardening', () {
-    test('corrupt index.db surfaces IndexCorruptException and recovers via clean() + index()', () async {
-      final tempDir = Directory.systemTemp.createTempSync('edge_corrupt_db_');
-      addTearDown(() {
-        if (tempDir.existsSync()) {
-          tempDir.deleteSync(recursive: true);
-        }
-      });
+    test(
+      'corrupt index.db surfaces IndexCorruptException and recovers via clean() + index()',
+      () async {
+        final tempDir = Directory.systemTemp.createTempSync('edge_corrupt_db_');
+        addTearDown(() {
+          if (tempDir.existsSync()) {
+            tempDir.deleteSync(recursive: true);
+          }
+        });
 
-      File(p.join(tempDir.path, 'pubspec.yaml')).writeAsStringSync('''
+        File(p.join(tempDir.path, 'pubspec.yaml')).writeAsStringSync('''
 name: corrupt_recovery_pkg
 environment:
   sdk: "^3.13.4"
 ''');
-      Directory(p.join(tempDir.path, 'lib')).createSync(recursive: true);
-      File(p.join(tempDir.path, 'lib', 'app.dart')).writeAsStringSync('''
+        Directory(p.join(tempDir.path, 'lib')).createSync(recursive: true);
+        File(p.join(tempDir.path, 'lib', 'app.dart')).writeAsStringSync('''
 class RecoverableService {
   void run() {}
 }
 ''');
 
-      final coordinator = await DartalyzerCoordinator.initialize(tempDir.path);
-      addTearDown(() => coordinator.close());
-      await coordinator.index();
+        final coordinator = await DartalyzerCoordinator.initialize(
+          tempDir.path,
+        );
+        addTearDown(() => coordinator.close());
+        await coordinator.index();
 
-      final dbPath = DatabaseConnectionManager.resolveDatabasePath(
-        tempDir.path,
-      );
-      File(dbPath).writeAsBytesSync(List<int>.generate(128, (i) => i ^ 0xaa));
+        final dbPath = DatabaseConnectionManager.resolveDatabasePath(
+          tempDir.path,
+        );
+        File(dbPath).writeAsBytesSync(List<int>.generate(128, (i) => i ^ 0xaa));
 
-      await expectLater(
-        () => coordinator.openIndex(),
-        throwsA(isA<IndexCorruptException>()),
-      );
+        await expectLater(
+          () => coordinator.openIndex(),
+          throwsA(isA<IndexCorruptException>()),
+        );
 
-      final status = await coordinator.status();
-      expect(status.indexStatus.status, equals(ProcessingStatus.failed));
+        final status = await coordinator.status();
+        expect(status.indexStatus.status, equals(ProcessingStatus.failed));
 
-      final cleanRes = await coordinator.clean();
-      expect(cleanRes.cleanedIndex, isTrue);
+        final cleanRes = await coordinator.clean();
+        expect(cleanRes.cleanedIndex, isTrue);
 
-      final rebuilt = await coordinator.index();
-      expect(rebuilt.isSuccess, isTrue);
+        final rebuilt = await coordinator.index();
+        expect(rebuilt.isSuccess, isTrue);
 
-      final recoveredStatus = await coordinator.status();
-      expect(recoveredStatus.isReady, isTrue);
-    });
+        final recoveredStatus = await coordinator.status();
+        expect(recoveredStatus.isReady, isTrue);
+      },
+    );
 
     test('spaces and non-ASCII Unicode paths work end-to-end', () async {
       final baseDir = Directory.systemTemp.createTempSync('edge_unicode_');
@@ -223,62 +228,66 @@ class DoomedType {
       },
     );
 
-    test('CLI clean --json and index --force --json fail cleanly under writer.lock contention', () async {
-      final tempDir = Directory.systemTemp.createTempSync('edge_cli_lock_');
-      addTearDown(() {
-        if (tempDir.existsSync()) {
-          tempDir.deleteSync(recursive: true);
-        }
-      });
+    test(
+      'CLI clean --json and index --force --json fail cleanly under writer.lock contention',
+      () async {
+        final tempDir = Directory.systemTemp.createTempSync('edge_cli_lock_');
+        addTearDown(() {
+          if (tempDir.existsSync()) {
+            tempDir.deleteSync(recursive: true);
+          }
+        });
 
-      File(p.join(tempDir.path, 'pubspec.yaml')).writeAsStringSync('''
+        File(p.join(tempDir.path, 'pubspec.yaml')).writeAsStringSync('''
 name: cli_lock_pkg
 environment:
   sdk: "^3.13.4"
 ''');
-      Directory(p.join(tempDir.path, 'lib')).createSync(recursive: true);
-      File(p.join(tempDir.path, 'lib', 'main.dart'))
-          .writeAsStringSync('void main() {}');
+        Directory(p.join(tempDir.path, 'lib')).createSync(recursive: true);
+        File(
+          p.join(tempDir.path, 'lib', 'main.dart'),
+        ).writeAsStringSync('void main() {}');
 
-      final initIdx = await CliTestHarness.run([
-        'index',
-        '-p',
-        tempDir.path,
-        '--json',
-      ]);
-      expect(initIdx.exitCode, equals(0));
+        final initIdx = await CliTestHarness.run([
+          'index',
+          '-p',
+          tempDir.path,
+          '--json',
+        ]);
+        expect(initIdx.exitCode, equals(0));
 
-      final dbFile = File(
-        DatabaseConnectionManager.resolveDatabasePath(tempDir.path),
-      );
-      expect(dbFile.existsSync(), isTrue);
+        final dbFile = File(
+          DatabaseConnectionManager.resolveDatabasePath(tempDir.path),
+        );
+        expect(dbFile.existsSync(), isTrue);
 
-      final holder = await _spawnLockHolder(
-        WriterLock.resolveLockPath(tempDir.path),
-      );
-      addTearDown(() => holder.release());
+        final holder = await _spawnLockHolder(
+          WriterLock.resolveLockPath(tempDir.path),
+        );
+        addTearDown(() => holder.release());
 
-      final cleanRes = await CliTestHarness.run([
-        'clean',
-        '-p',
-        tempDir.path,
-        '--json',
-      ]);
-      expect(cleanRes.exitCode, isNonZero);
-      expect(cleanRes.jsonMap['cleaned'], isFalse);
-      expect(cleanRes.jsonMap['error'].toString(), contains('locked'));
-      expect(dbFile.existsSync(), isTrue);
+        final cleanRes = await CliTestHarness.run([
+          'clean',
+          '-p',
+          tempDir.path,
+          '--json',
+        ]);
+        expect(cleanRes.exitCode, isNonZero);
+        expect(cleanRes.jsonMap['cleaned'], isFalse);
+        expect(cleanRes.jsonMap['error'].toString(), contains('locked'));
+        expect(dbFile.existsSync(), isTrue);
 
-      final indexRes = await CliTestHarness.run([
-        'index',
-        '--force',
-        '-p',
-        tempDir.path,
-        '--json',
-      ]);
-      expect(indexRes.exitCode, isNonZero);
-      expect(indexRes.jsonMap['index_failed'], isTrue);
-      expect(indexRes.jsonMap['error'].toString(), contains('locked'));
-    });
+        final indexRes = await CliTestHarness.run([
+          'index',
+          '--force',
+          '-p',
+          tempDir.path,
+          '--json',
+        ]);
+        expect(indexRes.exitCode, isNonZero);
+        expect(indexRes.jsonMap['index_failed'], isTrue);
+        expect(indexRes.jsonMap['error'].toString(), contains('locked'));
+      },
+    );
   });
 }

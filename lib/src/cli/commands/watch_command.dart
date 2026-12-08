@@ -18,7 +18,8 @@ import '../formatters/operation_formatter.dart';
 DartedCommand createWatchCommand({Future<void>? cancelTrigger}) {
   return DartedCommand(
     name: 'watch',
-    helperDescription: 'Starts a live reactive watcher session, streaming debounced reconciliation events.',
+    helperDescription:
+        'Starts a live reactive watcher session, streaming debounced reconciliation events.',
     arguments: [
       CliContext.pathArgument(),
       DartedArgument(

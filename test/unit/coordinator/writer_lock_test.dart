@@ -58,16 +58,19 @@ void main() {
       },
     );
 
-    test('cleanLockedDirectory removes sibling artifacts, lockfile, and empty directory', () async {
-      final indexDir = Directory(
-        p.join(tempDir.path, '.dart_tool', 'dartalyzer'),
-      )..createSync(recursive: true);
-      File(p.join(indexDir.path, 'index.db')).writeAsStringSync('db');
-      File(p.join(indexDir.path, 'index.db-wal')).writeAsStringSync('wal');
+    test(
+      'cleanLockedDirectory removes sibling artifacts, lockfile, and empty directory',
+      () async {
+        final indexDir = Directory(
+          p.join(tempDir.path, '.dart_tool', 'dartalyzer'),
+        )..createSync(recursive: true);
+        File(p.join(indexDir.path, 'index.db')).writeAsStringSync('db');
+        File(p.join(indexDir.path, 'index.db-wal')).writeAsStringSync('wal');
 
-      final cleaned = await WriterLock.cleanLockedDirectory(tempDir.path);
-      expect(cleaned, isTrue);
-      expect(indexDir.existsSync(), isFalse);
-    });
+        final cleaned = await WriterLock.cleanLockedDirectory(tempDir.path);
+        expect(cleaned, isTrue);
+        expect(indexDir.existsSync(), isFalse);
+      },
+    );
   });
 }

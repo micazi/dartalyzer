@@ -51,70 +51,84 @@ void main() {
       },
     );
 
-    test('exhaustively maps all 12 DartalyzerException subtypes without cause leak', () {
-      final cases = <(DartalyzerException, int)>[
-        (IndexNotFoundException(path: '/p'), JsonRpcErrorCodes.indexNotFound),
-        (IndexLockedException(path: '/p'), JsonRpcErrorCodes.indexLocked),
-        (IndexCorruptException(path: '/p'), JsonRpcErrorCodes.indexCorrupt),
-        (
-          IndexQueryException(path: '/p', message: 'bad fts', cause: 'sql'),
-          JsonRpcErrorCodes.indexQueryFailed,
-        ),
-        (ProjectNotFound(path: '/p'), JsonRpcErrorCodes.projectError),
-        (InvalidPubspec(path: '/p'), JsonRpcErrorCodes.projectError),
-        (UnsupportedProject(path: '/p'), JsonRpcErrorCodes.projectError),
-        (
-          PackageConfigurationInvalid(path: '/p'),
-          JsonRpcErrorCodes.projectError,
-        ),
-        (
-          WorkspaceResolutionFailure(path: '/p'),
-          JsonRpcErrorCodes.projectError,
-        ),
-        (
-          InvalidConfigurationException(path: '/p', message: 'bad cfg'),
-          JsonRpcErrorCodes.projectError,
-        ),
-        (
-          CoordinatorException(path: '/p', message: 'closed'),
-          JsonRpcErrorCodes.coordinatorError,
-        ),
-        (
-          FilesystemAccessFailure(path: '/p'),
-          JsonRpcErrorCodes.coordinatorError,
-        ),
-      ];
+    test(
+      'exhaustively maps all 12 DartalyzerException subtypes without cause leak',
+      () {
+        final cases = <(DartalyzerException, int)>[
+          (IndexNotFoundException(path: '/p'), JsonRpcErrorCodes.indexNotFound),
+          (IndexLockedException(path: '/p'), JsonRpcErrorCodes.indexLocked),
+          (IndexCorruptException(path: '/p'), JsonRpcErrorCodes.indexCorrupt),
+          (
+            IndexQueryException(path: '/p', message: 'bad fts', cause: 'sql'),
+            JsonRpcErrorCodes.indexQueryFailed,
+          ),
+          (ProjectNotFound(path: '/p'), JsonRpcErrorCodes.projectError),
+          (InvalidPubspec(path: '/p'), JsonRpcErrorCodes.projectError),
+          (UnsupportedProject(path: '/p'), JsonRpcErrorCodes.projectError),
+          (
+            PackageConfigurationInvalid(path: '/p'),
+            JsonRpcErrorCodes.projectError,
+          ),
+          (
+            WorkspaceResolutionFailure(path: '/p'),
+            JsonRpcErrorCodes.projectError,
+          ),
+          (
+            InvalidConfigurationException(path: '/p', message: 'bad cfg'),
+            JsonRpcErrorCodes.projectError,
+          ),
+          (
+            CoordinatorException(path: '/p', message: 'closed'),
+            JsonRpcErrorCodes.coordinatorError,
+          ),
+          (
+            FilesystemAccessFailure(path: '/p'),
+            JsonRpcErrorCodes.coordinatorError,
+          ),
+        ];
 
-      expect(cases.length, equals(12));
-      for (final (ex, expectedCode) in cases) {
-        final err = McpErrorMapper.toJsonRpcError(ex);
-        expect(err.code, equals(expectedCode), reason: '${ex.runtimeType}');
-        expect(err.data?['error_type'], equals('${ex.runtimeType}'));
-        expect(err.data?['path'], equals('/p'));
-        expect(err.data?.containsKey('cause'), isFalse);
-      }
-    });
+        expect(cases.length, equals(12));
+        for (final (ex, expectedCode) in cases) {
+          final err = McpErrorMapper.toJsonRpcError(ex);
+          expect(err.code, equals(expectedCode), reason: '${ex.runtimeType}');
+          expect(err.data?['error_type'], equals('${ex.runtimeType}'));
+          expect(err.data?['path'], equals('/p'));
+          expect(err.data?.containsKey('cause'), isFalse);
+        }
+      },
+    );
 
-    test('sanitizes unexpected errors to -32603 and logs details via package:logging', () {
-      final records = <LogRecord>[];
-      final sub = Logger('dartalyzer.mcp.errors').onRecord.listen(records.add);
-      addTearDown(sub.cancel);
+    test(
+      'sanitizes unexpected errors to -32603 and logs details via package:logging',
+      () {
+        final records = <LogRecord>[];
+        final sub = Logger(
+          'dartalyzer.mcp.errors',
+        ).onRecord.listen(records.add);
+        addTearDown(sub.cancel);
 
-      final trace = StackTrace.fromString(
-        '#0 secretFunction (internal.dart:9)',
-      );
-      final err = McpErrorMapper.toJsonRpcError(
-        StateError('internal sqlite path /secret/db'),
-        trace,
-      );
+        final trace = StackTrace.fromString(
+          '#0 secretFunction (internal.dart:9)',
+        );
+        final err = McpErrorMapper.toJsonRpcError(
+          StateError('internal sqlite path /secret/db'),
+          trace,
+        );
 
-      expect(err.code, equals(JsonRpcErrorCodes.internalError));
-      expect(err.message, equals('Internal server error.'));
-      expect(err.data, isNull);
-      expect(records, hasLength(1));
-      expect(records.single.level, equals(Level.SEVERE));
-      expect(records.single.error.toString(), contains('internal sqlite path'));
-      expect(records.single.stackTrace.toString(), contains('secretFunction'));
-    });
+        expect(err.code, equals(JsonRpcErrorCodes.internalError));
+        expect(err.message, equals('Internal server error.'));
+        expect(err.data, isNull);
+        expect(records, hasLength(1));
+        expect(records.single.level, equals(Level.SEVERE));
+        expect(
+          records.single.error.toString(),
+          contains('internal sqlite path'),
+        );
+        expect(
+          records.single.stackTrace.toString(),
+          contains('secretFunction'),
+        );
+      },
+    );
   });
 }

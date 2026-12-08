@@ -101,36 +101,39 @@ void main() {
       },
     );
 
-    test('serializes concurrent sends, escapes embedded newlines, and drains on close', () async {
-      final inputController = StreamController<List<int>>();
-      inputController.stream.listen((_) {});
-      final outputBytes = <int>[];
-      final outputController = StreamController<List<int>>();
-      outputController.stream.listen(outputBytes.addAll);
+    test(
+      'serializes concurrent sends, escapes embedded newlines, and drains on close',
+      () async {
+        final inputController = StreamController<List<int>>();
+        inputController.stream.listen((_) {});
+        final outputBytes = <int>[];
+        final outputController = StreamController<List<int>>();
+        outputController.stream.listen(outputBytes.addAll);
 
-      final transport = StdioMcpTransport(
-        input: inputController.stream,
-        output: outputController.sink,
-      );
+        final transport = StdioMcpTransport(
+          input: inputController.stream,
+          output: outputController.sink,
+        );
 
-      await Future.wait([
-        transport.send({'id': 1, 'text': 'line1\nline2'}),
-        transport.send({'id': 2, 'text': 'second'}),
-      ]);
-      await transport.close();
-      await transport.close(); // idempotent
+        await Future.wait([
+          transport.send({'id': 1, 'text': 'line1\nline2'}),
+          transport.send({'id': 2, 'text': 'second'}),
+        ]);
+        await transport.close();
+        await transport.close(); // idempotent
 
-      final lines = utf8
-          .decode(outputBytes)
-          .split('\n')
-          .where((l) => l.isNotEmpty)
-          .toList();
-      expect(lines, hasLength(2));
-      expect(jsonDecode(lines[0]), equals({'id': 1, 'text': 'line1\nline2'}));
-      expect(jsonDecode(lines[1]), equals({'id': 2, 'text': 'second'}));
+        final lines = utf8
+            .decode(outputBytes)
+            .split('\n')
+            .where((l) => l.isNotEmpty)
+            .toList();
+        expect(lines, hasLength(2));
+        expect(jsonDecode(lines[0]), equals({'id': 1, 'text': 'line1\nline2'}));
+        expect(jsonDecode(lines[1]), equals({'id': 2, 'text': 'second'}));
 
-      await inputController.close();
-    });
+        await inputController.close();
+      },
+    );
 
     test('remains resilient after JsonUnsupportedObjectError', () async {
       final inputController = StreamController<List<int>>();

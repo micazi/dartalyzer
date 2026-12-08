@@ -22,7 +22,8 @@ abstract final class McpProjectSerializer {
             'exists': false,
             'freshness': 'stale',
             'is_stale': true,
-            'warning': 'No index built yet. Call dartalyzer_reconcile to build the index.',
+            'warning':
+                'No index built yet. Call dartalyzer_reconcile to build the index.',
           };
 
     return {
@@ -131,6 +132,15 @@ abstract final class McpSymbolResolver {
       }
       final sym = await index.getSymbol(id);
       return sym != null ? [sym] : const [];
+    }
+
+    if (trimmed.contains('.')) {
+      final byQualified = await index.findByQualifiedName(trimmed);
+      if (byQualified.isNotEmpty) {
+        final sorted = [...byQualified]
+          ..sort((a, b) => a.id.canonicalValue.compareTo(b.id.canonicalValue));
+        return sorted;
+      }
     }
 
     final byName = await index.findByName(trimmed);

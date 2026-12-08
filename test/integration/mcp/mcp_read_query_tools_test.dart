@@ -180,6 +180,7 @@ void brokenFn() {
             'dartalyzer_get_callers',
             'dartalyzer_get_diagnostics',
             'dartalyzer_get_project_context',
+            'dartalyzer_get_references',
             'dartalyzer_get_symbol',
             'dartalyzer_get_type_hierarchy',
             'dartalyzer_reconcile',
@@ -209,264 +210,274 @@ void brokenFn() {
       },
     );
 
-    test('executes all 7 read/query tools, detects staleness, corrupt DB, and invalid params', () async {
-      final session = await McpProjectSession.open(tempDir.path);
-      addTearDown(session.close);
+    test(
+      'executes all 7 read/query tools, detects staleness, corrupt DB, and invalid params',
+      () async {
+        final session = await McpProjectSession.open(tempDir.path);
+        addTearDown(session.close);
 
-      // Build index and query all 7 tools
-      final responses = await _runServer(session, [
-        {
-          'jsonrpc': '2.0',
-          'id': 1,
-          'method': 'initialize',
-          'params': {'protocolVersion': '2025-03-26'},
-        },
-        {
-          'jsonrpc': '2.0',
-          'id': 2,
-          'method': 'tools/call',
-          'params': {'name': 'dartalyzer_reconcile'},
-        },
-        {
-          'jsonrpc': '2.0',
-          'id': 3,
-          'method': 'tools/call',
-          'params': {'name': 'dartalyzer_get_project_context'},
-        },
-        {
-          'jsonrpc': '2.0',
-          'id': 4,
-          'method': 'tools/call',
-          'params': {
-            'name': 'dartalyzer_search_symbols',
-            'arguments': {'query': 'ElectricCar', 'limit': 5, 'offset': 0},
+        // Build index and query all 7 tools
+        final responses = await _runServer(session, [
+          {
+            'jsonrpc': '2.0',
+            'id': 1,
+            'method': 'initialize',
+            'params': {'protocolVersion': '2025-03-26'},
           },
-        },
-        {
-          'jsonrpc': '2.0',
-          'id': 5,
-          'method': 'tools/call',
-          'params': {
-            'name': 'dartalyzer_get_symbol',
-            'arguments': {'symbol': 'Car'},
+          {
+            'jsonrpc': '2.0',
+            'id': 2,
+            'method': 'tools/call',
+            'params': {'name': 'dartalyzer_reconcile'},
           },
-        },
-        {
-          'jsonrpc': '2.0',
-          'id': 6,
-          'method': 'tools/call',
-          'params': {
-            'name': 'dartalyzer_get_callers',
-            'arguments': {'target': 'start'},
+          {
+            'jsonrpc': '2.0',
+            'id': 3,
+            'method': 'tools/call',
+            'params': {'name': 'dartalyzer_get_project_context'},
           },
-        },
-        {
-          'jsonrpc': '2.0',
-          'id': 7,
-          'method': 'tools/call',
-          'params': {
-            'name': 'dartalyzer_get_callees',
-            'arguments': {'caller': 'runTrip'},
+          {
+            'jsonrpc': '2.0',
+            'id': 4,
+            'method': 'tools/call',
+            'params': {
+              'name': 'dartalyzer_search_symbols',
+              'arguments': {'query': 'ElectricCar', 'limit': 5, 'offset': 0},
+            },
           },
-        },
-        {
-          'jsonrpc': '2.0',
-          'id': 8,
-          'method': 'tools/call',
-          'params': {
-            'name': 'dartalyzer_get_type_hierarchy',
-            'arguments': {'symbol': 'Vehicle'},
+          {
+            'jsonrpc': '2.0',
+            'id': 5,
+            'method': 'tools/call',
+            'params': {
+              'name': 'dartalyzer_get_symbol',
+              'arguments': {'symbol': 'Car'},
+            },
           },
-        },
-        {
-          'jsonrpc': '2.0',
-          'id': 9,
-          'method': 'tools/call',
-          'params': {
-            'name': 'dartalyzer_get_diagnostics',
-            'arguments': {'severity': 'error', 'file_path': 'lib/broken.dart'},
+          {
+            'jsonrpc': '2.0',
+            'id': 6,
+            'method': 'tools/call',
+            'params': {
+              'name': 'dartalyzer_get_callers',
+              'arguments': {'target': 'start'},
+            },
           },
-        },
-        // Validation errors (-32602)
-        {
-          'jsonrpc': '2.0',
-          'id': 10,
-          'method': 'tools/call',
-          'params': {
-            'name': 'dartalyzer_get_project_context',
-            'arguments': {'unexpected': 1},
+          {
+            'jsonrpc': '2.0',
+            'id': 7,
+            'method': 'tools/call',
+            'params': {
+              'name': 'dartalyzer_get_callees',
+              'arguments': {'caller': 'runTrip'},
+            },
           },
-        },
-        {
-          'jsonrpc': '2.0',
-          'id': 11,
-          'method': 'tools/call',
-          'params': {
-            'name': 'dartalyzer_search_symbols',
-            'arguments': {'query': 'Car', 'limit': 999},
+          {
+            'jsonrpc': '2.0',
+            'id': 8,
+            'method': 'tools/call',
+            'params': {
+              'name': 'dartalyzer_get_type_hierarchy',
+              'arguments': {'symbol': 'Vehicle'},
+            },
           },
-        },
-        {
-          'jsonrpc': '2.0',
-          'id': 12,
-          'method': 'tools/call',
-          'params': {
-            'name': 'dartalyzer_get_diagnostics',
-            'arguments': {'severity': 'fatal'},
+          {
+            'jsonrpc': '2.0',
+            'id': 9,
+            'method': 'tools/call',
+            'params': {
+              'name': 'dartalyzer_get_diagnostics',
+              'arguments': {
+                'severity': 'error',
+                'file_path': 'lib/broken.dart',
+              },
+            },
           },
-        },
-      ]);
-
-      // 3: get_project_context
-      final ctx = _toolJson(responses[2]);
-      expect(ctx['index_status']['exists'], isTrue);
-      expect(ctx['index']['is_stale'], isFalse);
-
-      // 4: search_symbols
-      final search = _toolJson(responses[3]);
-      expect(search['count'], greaterThanOrEqualTo(1));
-      expect(
-        (search['results'] as List<dynamic>).any(
-          (r) => r['symbol']['name'] == 'ElectricCar',
-        ),
-        isTrue,
-      );
-      expect(search['index']['is_stale'], isFalse);
-
-      // 5: get_symbol
-      final symPayload = _toolJson(responses[4]);
-      final carId = symPayload['symbols'][0]['id'] as String;
-      expect(symPayload['symbols'][0]['name'], equals('Car'));
-
-      // Canonical ID lookup via get_symbol
-      final canonicalRes = await _runServer(session, [
-        {
-          'jsonrpc': '2.0',
-          'id': 100,
-          'method': 'initialize',
-          'params': {'protocolVersion': '2025-03-26'},
-        },
-        {
-          'jsonrpc': '2.0',
-          'id': 101,
-          'method': 'tools/call',
-          'params': {
-            'name': 'dartalyzer_get_symbol',
-            'arguments': {'symbol': carId},
+          // Validation errors (-32602)
+          {
+            'jsonrpc': '2.0',
+            'id': 10,
+            'method': 'tools/call',
+            'params': {
+              'name': 'dartalyzer_get_project_context',
+              'arguments': {'unexpected': 1},
+            },
           },
-        },
-      ]);
-      expect(_toolJson(canonicalRes[1])['symbols'][0]['id'], equals(carId));
-
-      // 6: get_callers
-      final callers = _toolJson(responses[5]);
-      expect(
-        (callers['callers'] as List<dynamic>).any((c) => c['name'] == 'drive'),
-        isTrue,
-      );
-      expect((callers['call_sites'] as List<dynamic>), isNotEmpty);
-
-      // 7: get_callees
-      final callees = _toolJson(responses[6]);
-      expect(
-        (callees['callees'] as List<dynamic>).any((c) => c['name'] == 'drive'),
-        isTrue,
-      );
-
-      // 8: get_type_hierarchy
-      final hierarchy = _toolJson(responses[7]);
-      expect(
-        (hierarchy['subclasses'] as List<dynamic>).any(
-          (s) => s['name'] == 'Car',
-        ),
-        isTrue,
-      );
-      expect(
-        (hierarchy['implementations'] as List<dynamic>).any(
-          (i) => i['name'] == 'ElectricCar',
-        ),
-        isTrue,
-      );
-
-      // 9: get_diagnostics
-      final diags = _toolJson(responses[8]);
-      expect(diags['count'], greaterThanOrEqualTo(1));
-      expect(diags['diagnostics'][0]['severity'], equals('error'));
-
-      // 10-12: invalid params -> -32602
-      expect(
-        responses[9]['error']['code'],
-        equals(JsonRpcErrorCodes.invalidParams),
-      );
-      expect(
-        responses[10]['error']['code'],
-        equals(JsonRpcErrorCodes.invalidParams),
-      );
-      expect(
-        responses[11]['error']['code'],
-        equals(JsonRpcErrorCodes.invalidParams),
-      );
-
-      // Edit file on disk -> read tool surfaces live staleness warning
-      final vehicleFile = File(p.join(tempDir.path, 'lib', 'vehicle.dart'));
-      vehicleFile.writeAsStringSync(
-        '${vehicleFile.readAsStringSync()}\n// edited\n',
-      );
-      vehicleFile.setLastModifiedSync(
-        DateTime.now().add(const Duration(seconds: 2)),
-      );
-
-      final staleRes = await _runServer(session, [
-        {
-          'jsonrpc': '2.0',
-          'id': 200,
-          'method': 'initialize',
-          'params': {'protocolVersion': '2025-03-26'},
-        },
-        {
-          'jsonrpc': '2.0',
-          'id': 201,
-          'method': 'tools/call',
-          'params': {
-            'name': 'dartalyzer_get_symbol',
-            'arguments': {'symbol': 'Car'},
+          {
+            'jsonrpc': '2.0',
+            'id': 11,
+            'method': 'tools/call',
+            'params': {
+              'name': 'dartalyzer_search_symbols',
+              'arguments': {'query': 'Car', 'limit': 999},
+            },
           },
-        },
-      ]);
-      final stalePayload = _toolJson(staleRes[1]);
-      expect(stalePayload['index']['is_stale'], isTrue);
-      expect(
-        stalePayload['index']['warning'],
-        contains('dartalyzer_reconcile'),
-      );
-
-      // Corrupt SQLite DB -> surfaces -32012 IndexCorruptException (REV-6.2-01)
-      final dbFile = File(
-        p.join(tempDir.path, '.dart_tool', 'dartalyzer', 'index.db'),
-      );
-      dbFile.writeAsStringSync('not a valid sqlite database');
-
-      final corruptRes = await _runServer(session, [
-        {
-          'jsonrpc': '2.0',
-          'id': 300,
-          'method': 'initialize',
-          'params': {'protocolVersion': '2025-03-26'},
-        },
-        {
-          'jsonrpc': '2.0',
-          'id': 301,
-          'method': 'tools/call',
-          'params': {
-            'name': 'dartalyzer_get_symbol',
-            'arguments': {'symbol': 'Car'},
+          {
+            'jsonrpc': '2.0',
+            'id': 12,
+            'method': 'tools/call',
+            'params': {
+              'name': 'dartalyzer_get_diagnostics',
+              'arguments': {'severity': 'fatal'},
+            },
           },
-        },
-      ]);
-      expect(
-        corruptRes[1]['error']['code'],
-        equals(JsonRpcErrorCodes.indexCorrupt),
-      );
-    });
+        ]);
+
+        // 3: get_project_context
+        final ctx = _toolJson(responses[2]);
+        expect(ctx['index_status']['exists'], isTrue);
+        expect(ctx['index']['is_stale'], isFalse);
+
+        // 4: search_symbols
+        final search = _toolJson(responses[3]);
+        expect(search['count'], greaterThanOrEqualTo(1));
+        expect(
+          (search['results'] as List<dynamic>).any(
+            (r) => r['symbol']['name'] == 'ElectricCar',
+          ),
+          isTrue,
+        );
+        expect(search['index']['is_stale'], isFalse);
+
+        // 5: get_symbol
+        final symPayload = _toolJson(responses[4]);
+        final carId = symPayload['symbols'][0]['id'] as String;
+        expect(symPayload['symbols'][0]['name'], equals('Car'));
+
+        // Canonical ID lookup via get_symbol
+        final canonicalRes = await _runServer(session, [
+          {
+            'jsonrpc': '2.0',
+            'id': 100,
+            'method': 'initialize',
+            'params': {'protocolVersion': '2025-03-26'},
+          },
+          {
+            'jsonrpc': '2.0',
+            'id': 101,
+            'method': 'tools/call',
+            'params': {
+              'name': 'dartalyzer_get_symbol',
+              'arguments': {'symbol': carId},
+            },
+          },
+        ]);
+        expect(_toolJson(canonicalRes[1])['symbols'][0]['id'], equals(carId));
+
+        // 6: get_callers
+        final callers = _toolJson(responses[5]);
+        expect(
+          (callers['callers'] as List<dynamic>).any(
+            (c) => c['name'] == 'drive',
+          ),
+          isTrue,
+        );
+        expect((callers['call_sites'] as List<dynamic>), isNotEmpty);
+
+        // 7: get_callees
+        final callees = _toolJson(responses[6]);
+        expect(
+          (callees['callees'] as List<dynamic>).any(
+            (c) => c['name'] == 'drive',
+          ),
+          isTrue,
+        );
+
+        // 8: get_type_hierarchy
+        final hierarchy = _toolJson(responses[7]);
+        expect(
+          (hierarchy['subclasses'] as List<dynamic>).any(
+            (s) => s['name'] == 'Car',
+          ),
+          isTrue,
+        );
+        expect(
+          (hierarchy['implementations'] as List<dynamic>).any(
+            (i) => i['name'] == 'ElectricCar',
+          ),
+          isTrue,
+        );
+
+        // 9: get_diagnostics
+        final diags = _toolJson(responses[8]);
+        expect(diags['count'], greaterThanOrEqualTo(1));
+        expect(diags['diagnostics'][0]['severity'], equals('error'));
+
+        // 10-12: invalid params -> -32602
+        expect(
+          responses[9]['error']['code'],
+          equals(JsonRpcErrorCodes.invalidParams),
+        );
+        expect(
+          responses[10]['error']['code'],
+          equals(JsonRpcErrorCodes.invalidParams),
+        );
+        expect(
+          responses[11]['error']['code'],
+          equals(JsonRpcErrorCodes.invalidParams),
+        );
+
+        // Edit file on disk -> read tool surfaces live staleness warning
+        final vehicleFile = File(p.join(tempDir.path, 'lib', 'vehicle.dart'));
+        vehicleFile.writeAsStringSync(
+          '${vehicleFile.readAsStringSync()}\n// edited\n',
+        );
+        vehicleFile.setLastModifiedSync(
+          DateTime.now().add(const Duration(seconds: 2)),
+        );
+
+        final staleRes = await _runServer(session, [
+          {
+            'jsonrpc': '2.0',
+            'id': 200,
+            'method': 'initialize',
+            'params': {'protocolVersion': '2025-03-26'},
+          },
+          {
+            'jsonrpc': '2.0',
+            'id': 201,
+            'method': 'tools/call',
+            'params': {
+              'name': 'dartalyzer_get_symbol',
+              'arguments': {'symbol': 'Car'},
+            },
+          },
+        ]);
+        final stalePayload = _toolJson(staleRes[1]);
+        expect(stalePayload['index']['is_stale'], isTrue);
+        expect(
+          stalePayload['index']['warning'],
+          contains('dartalyzer_reconcile'),
+        );
+
+        // Corrupt SQLite DB -> surfaces -32012 IndexCorruptException (REV-6.2-01)
+        final dbFile = File(
+          p.join(tempDir.path, '.dart_tool', 'dartalyzer', 'index.db'),
+        );
+        dbFile.writeAsStringSync('not a valid sqlite database');
+
+        final corruptRes = await _runServer(session, [
+          {
+            'jsonrpc': '2.0',
+            'id': 300,
+            'method': 'initialize',
+            'params': {'protocolVersion': '2025-03-26'},
+          },
+          {
+            'jsonrpc': '2.0',
+            'id': 301,
+            'method': 'tools/call',
+            'params': {
+              'name': 'dartalyzer_get_symbol',
+              'arguments': {'symbol': 'Car'},
+            },
+          },
+        ]);
+        expect(
+          corruptRes[1]['error']['code'],
+          equals(JsonRpcErrorCodes.indexCorrupt),
+        );
+      },
+    );
   });
 }

@@ -18,8 +18,9 @@ abstract final class DartSdkLocator {
     final dir = Directory(dirPath);
     if (!dir.existsSync()) return false;
     return File(p.join(dirPath, 'lib', 'libraries.json')).existsSync() ||
-        File(p.join(dirPath, 'lib', '_internal', 'allowed_experiments.json'))
-            .existsSync();
+        File(
+          p.join(dirPath, 'lib', '_internal', 'allowed_experiments.json'),
+        ).existsSync();
   }
 
   /// Attempts to locate a valid Dart SDK directory, or returns `null` if none

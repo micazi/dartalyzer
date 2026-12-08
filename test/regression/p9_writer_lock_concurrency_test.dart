@@ -136,63 +136,68 @@ class Greeter {
   });
 
   group('Phase 9.1 — Cross-Process writer.lock Concurrency', () {
-    test('reconcile(), buildIndex(), index(force: true), and clean() reject contention with IndexLockedException and preserve index', () async {
-      final coordinator = await DartalyzerCoordinator.initialize(tempDir.path);
-      addTearDown(() => coordinator.close());
+    test(
+      'reconcile(), buildIndex(), index(force: true), and clean() reject contention with IndexLockedException and preserve index',
+      () async {
+        final coordinator = await DartalyzerCoordinator.initialize(
+          tempDir.path,
+        );
+        addTearDown(() => coordinator.close());
 
-      final initial = await coordinator.index();
-      expect(initial.isSuccess, isTrue);
+        final initial = await coordinator.index();
+        expect(initial.isSuccess, isTrue);
 
-      final dbFile = File(
-        DatabaseConnectionManager.resolveDatabasePath(tempDir.path),
-      );
-      expect(dbFile.existsSync(), isTrue);
+        final dbFile = File(
+          DatabaseConnectionManager.resolveDatabasePath(tempDir.path),
+        );
+        expect(dbFile.existsSync(), isTrue);
 
-      final lockPath = WriterLock.resolveLockPath(tempDir.path);
-      final holder = await _spawnLockHolder(lockPath);
-      var released = false;
-      addTearDown(() async {
-        if (!released) {
-          await holder.release();
-        }
-      });
+        final lockPath = WriterLock.resolveLockPath(tempDir.path);
+        final holder = await _spawnLockHolder(lockPath);
+        var released = false;
+        addTearDown(() async {
+          if (!released) {
+            await holder.release();
+          }
+        });
 
-      // 1. reconcile() throws IndexLockedException
-      await expectLater(
-        () => coordinator.reconcile(),
-        throwsA(isA<IndexLockedException>()),
-      );
+        // 1. reconcile() throws IndexLockedException
+        await expectLater(
+          () => coordinator.reconcile(),
+          throwsA(isA<IndexLockedException>()),
+        );
 
-      // 2. buildIndex() throws IndexLockedException
-      await expectLater(
-        () => coordinator.buildIndex(),
-        throwsA(isA<IndexLockedException>()),
-      );
+        // 2. buildIndex() throws IndexLockedException
+        await expectLater(
+          () => coordinator.buildIndex(),
+          throwsA(isA<IndexLockedException>()),
+        );
 
-      // 3. index(force: true) throws IndexLockedException
-      await expectLater(
-        () => coordinator.index(force: true),
-        throwsA(isA<IndexLockedException>()),
-      );
+        // 3. index(force: true) throws IndexLockedException
+        await expectLater(
+          () => coordinator.index(force: true),
+          throwsA(isA<IndexLockedException>()),
+        );
 
-      // 4. clean() throws IndexLockedException and preserves index.db
-      await expectLater(
-        () => coordinator.clean(),
-        throwsA(isA<IndexLockedException>()),
-      );
-      expect(dbFile.existsSync(), isTrue);
+        // 4. clean() throws IndexLockedException and preserves index.db
+        await expectLater(
+          () => coordinator.clean(),
+          throwsA(isA<IndexLockedException>()),
+        );
+        expect(dbFile.existsSync(), isTrue);
 
-      // 5. Release lock and verify full recovery
-      await holder.release();
-      released = true;
+        // 5. Release lock and verify full recovery
+        await holder.release();
+        released = true;
 
-      final recovered = await coordinator.index(force: true);
-      expect(recovered.isSuccess, isTrue);
+        final recovered = await coordinator.index(force: true);
+        expect(recovered.isSuccess, isTrue);
 
-      final cleaned = await coordinator.clean();
-      expect(cleaned.cleanedIndex, isTrue);
-      expect(dbFile.existsSync(), isFalse);
-    });
+        final cleaned = await coordinator.clean();
+        expect(cleaned.cleanedIndex, isTrue);
+        expect(dbFile.existsSync(), isFalse);
+      },
+    );
 
     test(
       'recovers immediately after abrupt holder process crash (SIGKILL)',
@@ -226,62 +231,67 @@ class Greeter {
       },
     );
 
-    test('MCP dartalyzer_reconcile surfaces -32005 IndexLockedException while WAL reads succeed', () async {
-      final coordinator = await DartalyzerCoordinator.initialize(tempDir.path);
-      final initial = await coordinator.index();
-      expect(initial.isSuccess, isTrue);
-      await coordinator.close();
+    test(
+      'MCP dartalyzer_reconcile surfaces -32005 IndexLockedException while WAL reads succeed',
+      () async {
+        final coordinator = await DartalyzerCoordinator.initialize(
+          tempDir.path,
+        );
+        final initial = await coordinator.index();
+        expect(initial.isSuccess, isTrue);
+        await coordinator.close();
 
-      final lockPath = WriterLock.resolveLockPath(tempDir.path);
-      final holder = await _spawnLockHolder(lockPath);
-      addTearDown(() => holder.release());
+        final lockPath = WriterLock.resolveLockPath(tempDir.path);
+        final holder = await _spawnLockHolder(lockPath);
+        addTearDown(() => holder.release());
 
-      final session = await McpProjectSession.open(tempDir.path);
-      addTearDown(() => session.close());
+        final session = await McpProjectSession.open(tempDir.path);
+        addTearDown(() => session.close());
 
-      final responses = await _runMcpServer(session, [
-        {
-          'jsonrpc': '2.0',
-          'id': 1,
-          'method': 'initialize',
-          'params': {
-            'protocolVersion': '2025-06-18',
-            'capabilities': <String, dynamic>{},
-            'clientInfo': {'name': 'lock-test', 'version': '1.0.0'},
+        final responses = await _runMcpServer(session, [
+          {
+            'jsonrpc': '2.0',
+            'id': 1,
+            'method': 'initialize',
+            'params': {
+              'protocolVersion': '2025-06-18',
+              'capabilities': <String, dynamic>{},
+              'clientInfo': {'name': 'lock-test', 'version': '1.0.0'},
+            },
           },
-        },
-        {'jsonrpc': '2.0', 'method': 'notifications/initialized'},
-        {
-          'jsonrpc': '2.0',
-          'id': 2,
-          'method': 'tools/call',
-          'params': {
-            'name': 'dartalyzer_search_symbols',
-            'arguments': {'query': 'Greeter'},
+          {'jsonrpc': '2.0', 'method': 'notifications/initialized'},
+          {
+            'jsonrpc': '2.0',
+            'id': 2,
+            'method': 'tools/call',
+            'params': {
+              'name': 'dartalyzer_search_symbols',
+              'arguments': {'query': 'Greeter'},
+            },
           },
-        },
-        {
-          'jsonrpc': '2.0',
-          'id': 3,
-          'method': 'tools/call',
-          'params': {
-            'name': 'dartalyzer_reconcile',
-            'arguments': {'force': true},
+          {
+            'jsonrpc': '2.0',
+            'id': 3,
+            'method': 'tools/call',
+            'params': {
+              'name': 'dartalyzer_reconcile',
+              'arguments': {'force': true},
+            },
           },
-        },
-      ]);
+        ]);
 
-      // Read query succeeds under WAL mode even while writer.lock is held
-      final searchResp = responses.firstWhere((r) => r['id'] == 2);
-      expect(searchResp.containsKey('result'), isTrue);
-      expect(searchResp['result']['isError'], isNot(true));
+        // Read query succeeds under WAL mode even while writer.lock is held
+        final searchResp = responses.firstWhere((r) => r['id'] == 2);
+        expect(searchResp.containsKey('result'), isTrue);
+        expect(searchResp['result']['isError'], isNot(true));
 
-      // Reconcile fails with -32005 IndexLockedException
-      final reconcileResp = responses.firstWhere((r) => r['id'] == 3);
-      expect(
-        reconcileResp['error']['code'],
-        equals(JsonRpcErrorCodes.indexLocked),
-      );
-    });
+        // Reconcile fails with -32005 IndexLockedException
+        final reconcileResp = responses.firstWhere((r) => r['id'] == 3);
+        expect(
+          reconcileResp['error']['code'],
+          equals(JsonRpcErrorCodes.indexLocked),
+        );
+      },
+    );
   });
 }

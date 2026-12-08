@@ -11,7 +11,8 @@ import '../formatters/operation_formatter.dart';
 DartedCommand createIndexCommand() {
   return DartedCommand(
     name: 'index',
-    helperDescription: 'Builds or reconciles the persistent SQLite index (.dart_tool/dartalyzer/index.db).',
+    helperDescription:
+        'Builds or reconciles the persistent SQLite index (.dart_tool/dartalyzer/index.db).',
     arguments: [CliContext.pathArgument()],
     flags: [
       DartedFlag.help,

@@ -48,9 +48,10 @@ dartalyzer init -p /path/to/your_project
 # 2. Build or incrementally reconcile the SQLite index
 dartalyzer index -p /path/to/your_project
 
-# 3. Query symbols, callers, hierarchies, and diagnostics
+# 3. Query symbols, callers, references, hierarchies, and diagnostics
 dartalyzer query search -q AuthService -p /path/to/your_project
 dartalyzer query callers -t login -p /path/to/your_project
+dartalyzer query references -t Host.spaceV2MaxS -p /path/to/your_project
 dartalyzer query hierarchy -s BaseRepository -p /path/to/your_project
 dartalyzer status -p /path/to/your_project
 ```

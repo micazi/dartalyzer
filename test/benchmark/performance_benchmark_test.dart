@@ -64,34 +64,37 @@ class AppController {
       } catch (_) {}
     });
 
-    test('1. SQLite symbol lookup latency is under 1.0 ms budget (warm)', () async {
-      final index = await coordinator.openIndex();
-      try {
-        // Warm-up query
-        await index.findByName('MathService');
+    test(
+      '1. SQLite symbol lookup latency is under 1.0 ms budget (warm)',
+      () async {
+        final index = await coordinator.openIndex();
+        try {
+          // Warm-up query
+          await index.findByName('MathService');
 
-        final stopwatch = Stopwatch()..start();
-        const iterations = 50;
-        for (var i = 0; i < iterations; i++) {
-          final results = await index.findByName('MathService');
-          expect(results, isNotEmpty);
+          final stopwatch = Stopwatch()..start();
+          const iterations = 50;
+          for (var i = 0; i < iterations; i++) {
+            final results = await index.findByName('MathService');
+            expect(results, isNotEmpty);
+          }
+          stopwatch.stop();
+
+          final avgMicros = stopwatch.elapsedMicroseconds / iterations;
+          final avgMs = avgMicros / 1000.0;
+
+          // Warm lookup must execute in < 1.0 ms (typically ~0.04 ms)
+          expect(
+            avgMs,
+            lessThan(1.0),
+            reason:
+                'Average symbol lookup latency ($avgMs ms) exceeded 1.0 ms budget',
+          );
+        } finally {
+          await index.close();
         }
-        stopwatch.stop();
-
-        final avgMicros = stopwatch.elapsedMicroseconds / iterations;
-        final avgMs = avgMicros / 1000.0;
-
-        // Warm lookup must execute in < 1.0 ms (typically ~0.04 ms)
-        expect(
-          avgMs,
-          lessThan(1.0),
-          reason:
-              'Average symbol lookup latency ($avgMs ms) exceeded 1.0 ms budget',
-        );
-      } finally {
-        await index.close();
-      }
-    });
+      },
+    );
 
     test('2. FTS5 BM25 lexical search latency is under 5.0 ms budget', () async {
       final index = await coordinator.openIndex();
@@ -121,37 +124,40 @@ class AppController {
       }
     });
 
-    test('3. Relationship graph traversal latency is under 2.0 ms budget', () async {
-      final index = await coordinator.openIndex();
-      try {
-        final multiplySymbols = await index.findByName('multiply');
-        expect(multiplySymbols, isNotEmpty);
-        final multiplyId = multiplySymbols.first.id;
+    test(
+      '3. Relationship graph traversal latency is under 2.0 ms budget',
+      () async {
+        final index = await coordinator.openIndex();
+        try {
+          final multiplySymbols = await index.findByName('multiply');
+          expect(multiplySymbols, isNotEmpty);
+          final multiplyId = multiplySymbols.first.id;
 
-        // Warm-up
-        await index.getCallers(multiplyId);
+          // Warm-up
+          await index.getCallers(multiplyId);
 
-        final stopwatch = Stopwatch()..start();
-        const iterations = 20;
-        for (var i = 0; i < iterations; i++) {
-          final callers = await index.getCallers(multiplyId);
-          expect(callers, isNotEmpty);
+          final stopwatch = Stopwatch()..start();
+          const iterations = 20;
+          for (var i = 0; i < iterations; i++) {
+            final callers = await index.getCallers(multiplyId);
+            expect(callers, isNotEmpty);
+          }
+          stopwatch.stop();
+
+          final avgMs = (stopwatch.elapsedMicroseconds / iterations) / 1000.0;
+
+          // Inbound caller traversal must execute in < 2.0 ms (typically ~0.15 ms)
+          expect(
+            avgMs,
+            lessThan(2.0),
+            reason:
+                'Average caller traversal latency ($avgMs ms) exceeded 2.0 ms budget',
+          );
+        } finally {
+          await index.close();
         }
-        stopwatch.stop();
-
-        final avgMs = (stopwatch.elapsedMicroseconds / iterations) / 1000.0;
-
-        // Inbound caller traversal must execute in < 2.0 ms (typically ~0.15 ms)
-        expect(
-          avgMs,
-          lessThan(2.0),
-          reason:
-              'Average caller traversal latency ($avgMs ms) exceeded 2.0 ms budget',
-        );
-      } finally {
-        await index.close();
-      }
-    });
+      },
+    );
 
     test(
       '4. Clean incremental reconciliation on unchanged project is under 25 ms',

@@ -23,7 +23,8 @@ final class GetCallersTool implements McpToolHandler {
   McpToolDefinition get definition => const McpToolDefinition(
     name: 'dartalyzer_get_callers',
     description:
-        'Finds caller declarations and discrete call sites targeting a symbol.',
+        'Finds caller declarations and discrete call/access sites targeting a symbol '
+        '(supports function/method/constructor calls and getter/setter/field accesses).',
     inputSchema: {
       'type': 'object',
       'additionalProperties': false,
@@ -31,7 +32,8 @@ final class GetCallersTool implements McpToolHandler {
       'properties': {
         'target': {
           'type': 'string',
-          'description': 'Target symbol name or canonical SymbolId.',
+          'description':
+              'Target symbol name, qualified name (e.g. Class.member), or canonical SymbolId.',
         },
         'limit': {
           'type': 'integer',

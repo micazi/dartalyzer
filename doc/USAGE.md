@@ -6,7 +6,7 @@ Dartalyzer is a local-first, deterministic code-intelligence and context engine 
 
 ## 1. Prerequisites & Running Dartalyzer
 
-- **Dart SDK:** `^3.13.4` (`pubspec.yaml`)
+- **Dart SDK:** `^3.12.0` (`pubspec.yaml`)
 - **Version:** `1.0.0`
 
 You can install or invoke Dartalyzer in any of four ways:
@@ -254,6 +254,20 @@ Finds callee symbols invoked by a caller symbol.
 dartalyzer query callees -c <caller> [-l <limit>] [-p <dir>] [-j] [-ver] [-h]
 ```
 
+#### `query references`
+
+Finds all incoming semantic references (calls, reads, writes, tear-offs, instantiations, type references, inheritance, annotations) targeting a symbol.
+
+```bash
+dartalyzer query references -t <target> [-k <kinds>] [-l <limit>] [-p <dir>] [-j] [-ver] [-h]
+```
+
+| Option | Abbreviation | Required | Default | Description |
+| ------ | ------------ | -------- | ------- | ----------- |
+| `--target` | `-t` | Yes | — | Target symbol name, qualified name (e.g. `Class.member`), or canonical `SymbolId`. |
+| `--kind` | `-k` | No | — | Optional comma-separated relationship kinds (e.g. `calls,references,instantiates,implements`). |
+| `--limit` | `-l` | No | `100` | Maximum referencers/reference sites to return. |
+
 | Option | Abbreviation | Required | Default | Description |
 | ------ | ------------ | -------- | ------- | ----------- |
 | `--caller` | `-c` | Yes | — | Caller symbol name or canonical `SymbolId`. |
@@ -361,7 +375,7 @@ Or running directly from the Dartalyzer checkout via `dart run`:
 2. If no index exists yet on disk, index-backed tools and `dartalyzer://index/stats` return JSON-RPC error `-32010` (`INDEX_NOT_FOUND`). Call **`dartalyzer_reconcile`** to build the index.
 3. Every index-backed response includes an `index` freshness envelope (`index.is_stale`, `index.freshness`). If files changed on disk since the last index commit, `index.is_stale` is `true`; call **`dartalyzer_reconcile`** to bring the index up to date.
 
-### MCP Tools (`8`)
+### MCP Tools (`9`)
 
 Admin/lifecycle mutations (`init`, `clean`, `docs`) and source edits are intentionally excluded from MCP.
 
@@ -369,9 +383,10 @@ Admin/lifecycle mutations (`init`, `clean`, `docs`) and source edits are intenti
 | ---- | ----------- | ---------- |
 | `dartalyzer_get_project_context` | Project topology, SDK constraints, source roots, dependency counts, and index status | *(none)* |
 | `dartalyzer_search_symbols` | FTS5 BM25 lexical search across symbols, signatures, and doc comments | `query` *(string, required)*, `limit` *(int `1..200`, default `20`)*, `offset` *(int `0..10000`, default `0`)* |
-| `dartalyzer_get_symbol` | Look up declarations by name or canonical `SymbolId` | `symbol` *(string, required)* |
-| `dartalyzer_get_callers` | Find caller declarations and discrete call sites targeting a symbol | `target` *(string, required)*, `limit` *(int `1..500`, default `100`)*, `offset` *(int `0..10000`, default `0`)* |
+| `dartalyzer_get_symbol` | Look up declarations by name, qualified name (`Class.member`), or canonical `SymbolId` | `symbol` *(string, required)* |
+| `dartalyzer_get_callers` | Find caller declarations and discrete call/access sites targeting a symbol | `target` *(string, required)*, `limit` *(int `1..500`, default `100`)*, `offset` *(int `0..10000`, default `0`)* |
 | `dartalyzer_get_callees` | Find callee declarations invoked by a caller symbol | `caller` *(string, required)*, `limit` *(int `1..500`, default `100`)*, `offset` *(int `0..10000`, default `0`)* |
+| `dartalyzer_get_references` | Find all incoming semantic references (calls, reads, writes, tear-offs, instantiations, types, hierarchy, annotations) targeting a symbol | `target` *(string, required)*, `kinds` *(string[])*, `limit` *(int `1..500`, default `100`)*, `offset` *(int `0..10000`, default `0`)* |
 | `dartalyzer_get_type_hierarchy` | Traverse superclass, direct subclasses, and interface implementations | `symbol` *(string, required)*, `limit` *(int `1..500`, default `100`)*, `offset` *(int `0..10000`, default `0`)* |
 | `dartalyzer_get_diagnostics` | Query compiler/analyzer diagnostics | `severity` *(`error` \| `warning` \| `info` \| `lint`)*, `file_path` *(string)*, `limit` *(int `1..500`, default `100`)*, `offset` *(int `0..10000`, default `0`)* |
 | `dartalyzer_reconcile` | Build a missing index or incrementally reconcile disk changes into SQLite | `path_hints` *(string[])*, `force` *(bool, default `false`)*, `include_generated` *(bool)* |
